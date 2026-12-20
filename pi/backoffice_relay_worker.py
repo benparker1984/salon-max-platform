@@ -2,6 +2,7 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import http.cookiejar
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,13 @@ from backoffice_relay_protocol import allowed,LIMIT
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
+
+
+class Images(HTMLParser):
+    def __init__(self):super().__init__();self.paths=set()
+    def handle_starttag(self,tag,attrs):
+        path=dict(attrs).get('src','')
+        if tag=='img' and path.startswith('/static/') and allowed(path):self.paths.add(path)
 
 
 class Worker:
@@ -56,8 +64,21 @@ class Worker:
                 if len(raw)>LIMIT:raise ValueError('Response too large')
                 location=response.headers.get('Location','')
                 if location and not allowed(location):raise ValueError('Unsupported redirect')
-                return {'status':response.status,'content_type':response.headers.get('Content-Type','application/octet-stream'),
+                result={'status':response.status,'content_type':response.headers.get('Content-Type','application/octet-stream'),
                         'location':location,'disposition':response.headers.get('Content-Disposition',''),'body':base64.b64encode(raw).decode()}
+                if result['content_type'].startswith('text/html'):
+                    images=Images();images.feed(raw.decode('utf-8'));assets={};total=len(raw)
+                    for path in sorted(images.paths)[:32]:
+                        try:
+                            with opener.open('http://127.0.0.1:5001'+path,timeout=5) as image:
+                                mime=image.headers.get('Content-Type','').split(';')[0]
+                                if mime not in {'image/png','image/jpeg','image/webp','image/gif'}:continue
+                                data=image.read(LIMIT-total+1)
+                                if total+len(data)>LIMIT:continue
+                                assets[path]={'content_type':mime,'body':base64.b64encode(data).decode()};total+=len(data)
+                        except (OSError,ValueError):continue
+                    result['inline_assets']=assets
+                return result
     def run_job(self,job,claim):
         try:response=self.local(job)
         except (OSError,ValueError,KeyError):response={'error':True}

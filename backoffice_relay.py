@@ -135,9 +135,12 @@ def unavailable(slug,message):
 
 
 class Rewrite(HTMLParser):
-    def __init__(self,prefix,csrf,owner_controls=''):
-        super().__init__(convert_charrefs=False);self.prefix=prefix;self.csrf=csrf;self.output=[];self.owner_controls=owner_controls
+    def __init__(self,prefix,csrf,owner_controls='',assets=None):
+        super().__init__(convert_charrefs=False);self.prefix=prefix;self.csrf=csrf;self.output=[];self.owner_controls=owner_controls;self.assets=assets or {}
     def url(self,value):
+        if value in self.assets:
+            asset=self.assets[value]
+            return 'data:'+asset['content_type']+';base64,'+asset['body']
         # This file is identical in both installations. Avoid tying up a relay
         # request for the shared refresh script while images are loading.
         if value and urlsplit(value).path=='/static/customer-live.js':return value
@@ -191,7 +194,7 @@ def result(slug,job_id):
         if len(devices)>1:
             options=''.join('<option value="'+escape(row['terminal_id'],quote=True)+'"'+(' selected' if row['terminal_id']==job['device'] else '')+'>'+escape(row['site_name']+' / '+row['terminal_name'])+'</option>' for row in devices)
             controls+='<form method="get" action="'+escape(prefix+'/',quote=True)+'"><label>Till <select name="_till">'+options+'</select></label><button>Open till</button></form>'
-        parser=Rewrite(prefix,session['salon_csrf'],controls);parser.feed(body.decode('utf-8'))
+        parser=Rewrite(prefix,session['salon_csrf'],controls,data.get('inline_assets'));parser.feed(body.decode('utf-8'))
         canonical=prefix+job['path']
         body=(''.join(parser.output)+'<script>history.replaceState(null,"",'+json.dumps(canonical)+');</script>').encode()
     response=Response(body,status=data['status'],content_type=content_type,
@@ -222,6 +225,13 @@ def exchange():
             try:
                 if len(base64.b64decode(result['body'],validate=True))>LIMIT:abort(400)
             except (ValueError,KeyError,TypeError):abort(400)
+            assets=result.get('inline_assets',{})
+            if not isinstance(assets,dict) or len(assets)>32:abort(400)
+            try:
+                for path,asset in assets.items():
+                    if not path.startswith('/static/') or not allowed(path) or asset['content_type'] not in {'image/png','image/jpeg','image/webp','image/gif'}:abort(400)
+                    if len(base64.b64decode(asset['body'],validate=True))>LIMIT:abort(400)
+            except (ValueError,KeyError,TypeError,AttributeError):abort(400)
         if job['privacy_revision']!=revision(tenant):abort(410)
         db.execute("update backoffice_relay_jobs set state='done',response=? where job_id=?",(json.dumps(result),job['job_id']))
         db.commit();return jsonify(ok=True)

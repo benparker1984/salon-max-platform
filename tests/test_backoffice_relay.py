@@ -36,3 +36,13 @@ def test_worker_posts_only_to_loopback_and_preserves_original_body():
     assert result['location']=='/customers/1'
     job['path']='https://evil.example/customers'
     with pytest.raises(ValueError):worker.local(job)
+
+
+def test_embedded_images_do_not_need_additional_blocking_browser_requests():
+    from backoffice_relay import Rewrite
+    image=base64.b64encode(b'image fixture').decode()
+    parser=Rewrite('/salon/office','token',assets={'/static/bed.jpg':{'content_type':'image/jpeg','body':image}})
+    parser.feed('<img src="/static/bed.jpg"><script src="/static/customer-live.js"></script>')
+    output=''.join(parser.output)
+    assert 'src="data:image/jpeg;base64,'+image+'"' in output
+    assert 'src="/static/customer-live.js"' in output
