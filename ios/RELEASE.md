@@ -1,9 +1,10 @@
 # Customer app release preparation
 
 The customer portal is usable in a browser. The Swift iOS project now compiles
-on a GitHub macOS runner, including an unsigned release archive. No signed archive,
-physical-iPhone verification, successful TestFlight upload or App Store submission
-has been completed. Navigation/error handling does not by itself
+on a GitHub macOS runner. Version 1.0 (3) was signed and successfully uploaded to
+App Store Connect on 20 December 2026. Apple processing and tester distribution
+must be verified separately. Physical-iPhone verification and App Store submission
+remain outstanding. Navigation/error handling does not by itself
 resolve Apple's minimum-functionality requirement for a web-based app.
 
 Initial release scope: account access, linked salon details and minute balance,
@@ -70,6 +71,14 @@ The lower-role `APP_STORE_CONNECT_*` key remains available for API/build-status
 operations. Admin access spans the Apple team, so only trusted manually dispatched
 main-branch release code should receive signing secrets. No key contents belong
 in repository files, build artifacts, issue comments or chat.
+
+Successful release run: https://github.com/benparker1984/salon-max-platform/actions/runs/50652752466
+Commit: `4ffdb84`; version 1.0, build 3; Xcode 26.2 / iOS 26.2 SDK. Archive checks
+verified the app ID, build number, all orientations, icon catalogue and embedded
+privacy manifest. Apple returned `Upload succeeded` and `EXPORT SUCCEEDED`.
+The workflow pins Xcode rather than using the runner's older default SDK. Apple
+currently warns that uploads will require the iOS 27 SDK from April 2027; update
+the runner/Xcode pin and archive SDK assertion before that deadline.
 
 The 1024px opaque SM app icon is in Assets.xcassets, matching the portal's turquoise
 lettering and navy background. It was generated with the built-in image tool from
