@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+
 concurrency:
   group: salonmax-testflight
   cancel-in-progress: false
@@ -33,6 +36,25 @@ jobs:
             -archivePath "$RUNNER_TEMP/SalonMax.xcarchive" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO archive
+      - name: Verify release archive contents
+        run: |
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+          app = Path(os.environ['RUNNER_TEMP'], 'SalonMax.xcarchive', 'Products', 'Applications', 'SalonMax.app')
+          info = plistlib.loads((app / 'Info.plist').read_bytes())
+          assert info['CFBundleIdentifier'] == 'uk.co.salonmax.portal'
+          assert info['CFBundleVersion'] == os.environ['GITHUB_RUN_NUMBER']
+          assert info['DTSDKName'].startswith('iphoneos26.'), info['DTSDKName']
+          assert len(info['UISupportedInterfaceOrientations']) == 4
+          assert (app / 'Assets.car').is_file()
+          privacy = plistlib.loads((app / 'PrivacyInfo.xcprivacy').read_bytes())
+          assert privacy['NSPrivacyTracking'] is False
+          assert any(item['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryUserDefaults'
+                     and 'CA92.1' in item['NSPrivacyAccessedAPITypeReasons']
+                     for item in privacy['NSPrivacyAccessedAPITypes'])
+          print('Verified bundle, build number, iOS SDK, orientations, icon assets and privacy manifest')
+          PY
       - name: Sign and upload to App Store Connect
         env:
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_SIGNING_PRIVATE_KEY }}
