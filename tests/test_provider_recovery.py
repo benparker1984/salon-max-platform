@@ -1073,3 +1073,60 @@ def test_managed_update_device_auth_and_owner_action(platform, tenant):
     assert client.get("/v1/updates/manifest", headers=headers).json["request_id"]
     with app.app_context():
         p.platform_execute("delete from managed_till_updates where terminal_id=?", (device,))
+
+
+def test_customer_deletes_online_access_without_losing_salon_minutes(platform, tenant):
+    from werkzeug.security import generate_password_hash
+    import salon_web as web
+    app, p = platform
+    business, _, terminal, headers = tenant
+    assert app.test_client().post('/v1/sync/events/push', json=sale(terminal), headers=headers).status_code == 200
+    customer_id = p.make_cloud_customer_public_id(business, 123)
+    account = uuid.uuid4().hex
+    password_hash = generate_password_hash('Delete test password')
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role,customer_id,password_hash) values(?,?,'delete@example.test','customer',?,?)", (account,business,customer_id,password_hash))
+        p.platform_execute("insert into web_marketing_consent values(?,?,'email','delete@example.test',1,?)", (business,customer_id,web.stamp()))
+        before = dict(p.platform_query_one('select * from cloud_customer_minute_summary where business_account_public_id=? and customer_public_id=?',(business,customer_id)))
+    def browser():
+        client = app.test_client()
+        with client.session_transaction() as state:
+            state['salon_account'],state['salon_proof'],state['salon_csrf'] = account,web.digest(password_hash),'delete-test'
+        return client
+    client, other_session = browser(), browser()
+    path = f'/salon/{business}/customer/delete-account'
+    assert client.get(path).status_code == 200
+    assert client.post(path,data={'password':'Delete test password','confirm':'delete'}).status_code == 400
+    assert b'did not match' in client.post(path,data={'csrf':'delete-test','password':'wrong','confirm':'delete'}).data
+    assert b'Confirm that' in client.post(path,data={'csrf':'delete-test','password':'Delete test password'}).data
+    response = client.post(path,data={'csrf':'delete-test','password':'Delete test password','confirm':'delete'})
+    assert response.status_code == 303
+    assert b'has been deleted' in client.get(response.location).data
+    assert other_session.get(path).status_code == 403
+    with app.app_context():
+        assert p.platform_query_one('select 1 from web_accounts where account_id=?',(account,)) is None
+        assert p.platform_query_one('select granted from web_marketing_consent where tenant=? and customer_id=?',(business,customer_id)) is None
+        after = dict(p.platform_query_one('select * from cloud_customer_minute_summary where business_account_public_id=? and customer_public_id=?',(business,customer_id)))
+        assert after == before
+        p.platform_execute('delete from web_marketing_consent where tenant=?',(business,))
+
+
+def test_customer_information_is_public_but_deletion_requires_customer(platform, tenant):
+    app, p = platform
+    business = tenant[0]
+    client = app.test_client()
+    for topic in ('privacy','support'):
+        response = client.get(f'/salon/{business}/customer/information/{topic}')
+        assert response.status_code == 200
+        assert response.headers['Cache-Control'] == 'no-store'
+    assert client.get(f'/salon/{business}/customer/delete-account').status_code == 403
+    account = uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values(?,?,'deletion-owner','owner')",(account,business))
+    try:
+        with client.session_transaction() as state:
+            state['salon_account'] = account
+        assert client.get(f'/salon/{business}/customer/delete-account').status_code == 403
+    finally:
+        with app.app_context():
+            p.platform_execute('delete from web_accounts where account_id=?',(account,))

@@ -16,3 +16,15 @@ button { background: #6ee7f7; color: #101c2c; font-weight: 700; cursor: pointer;
 .course { border: 1px solid #52647c; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
 .course h3 { margin-top: 0; }
 .course form { margin-bottom: 0; }
+
+body { padding-bottom: env(safe-area-inset-bottom); }
+main { overflow-wrap: anywhere; }
+input, select, textarea { min-width: 0; max-width: 100%; }
+button, .customer-nav a { min-height: 44px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid #ffffff; outline-offset: 3px;
+}
+.danger { background: #ffb4ab; color: #500b06; }
+footer { margin-top: 2rem; border-top: 1px solid #52647c; padding-top: .5rem; }
+footer a { display: inline-block; padding: .5rem .25rem; }
+address { font-style: normal; }

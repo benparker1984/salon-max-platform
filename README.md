@@ -137,6 +137,12 @@ open SalonMax.xcodeproj. Set the signing team and validate account activation,
 sign-in, Stripe handoff, and return to the portal on an iPhone. Before submission,
 supply the final app icon and privacy details and assess App Review minimum
 functionality and account deletion requirements. The wrapper source is unsigned.
+See [iPhone release preparation](ios/RELEASE.md) for the current scope, known
+App Store blockers and physical-device acceptance checks. Public support details
+are shown from Help; `SALONMAX_PUBLIC_SUPPORT_EMAIL` overrides the operator's
+default address. Online-account deletion preserves the salon's financial record
+and course minutes; complete personal-data erasure and retention policy remain
+release requirements.
 
 ## Shared salon settings
 

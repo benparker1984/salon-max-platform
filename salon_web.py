@@ -844,6 +844,51 @@ def logout(tenant):
     return redirect(url_for("salon.customer_login", tenant=tenant), code=303)
 
 
+@bp.route("/salon/<tenant>/customer/delete-account", methods=["GET", "POST"])
+def delete_customer_account(tenant):
+    salon = tenant_record(tenant)
+    account = member(tenant, {"customer"})
+    error = None
+    if request.method == "POST":
+        verify_csrf()
+        throttle(tenant, "delete:" + account["account_id"])
+        if not check_password_hash(account["password_hash"] or DUMMY_HASH,
+                                   request.form.get("password", "")):
+            error = "Your password did not match. Your account has not been deleted."
+        elif request.form.get("confirm") != "delete":
+            error = "Confirm that you want to delete your online account."
+        else:
+            db = p.get_platform_db()
+            # Recheck under a row lock: a changed password or revoked account must
+            # invalidate this request, including a concurrent password reset.
+            current = db.execute("select password_hash,disabled from web_accounts where tenant=? and account_id=? for update",
+                                 (tenant, account["account_id"])).fetchone()
+            if not current or current["disabled"] or current["password_hash"] != account["password_hash"]:
+                db.rollback()
+                abort(403)
+            db.execute("delete from web_marketing_consent where tenant=? and customer_id=?",
+                       (tenant, account["customer_id"]))
+            db.execute("delete from web_marketing_outbox where tenant=? and customer_id=?",
+                       (tenant, account["customer_id"]))
+            db.execute("delete from web_customer_pairings where tenant=? and account_id=?", (tenant, account["account_id"]))
+            db.execute("delete from web_customer_profiles where tenant=? and account_id=?", (tenant, account["account_id"]))
+            db.execute("delete from web_accounts where tenant=? and account_id=? and role='customer'", (tenant, account["account_id"]))
+            db.commit()
+            clear_customer_session()
+            return redirect(url_for("salon.customer_information", tenant=tenant, topic="account-deleted"), code=303)
+    return page(salon=salon, mode="delete-account", error=error)
+
+
+@bp.get('/salon/<tenant>/customer/information/<any(privacy,support,"account-deleted"):topic>')
+def customer_information(tenant, topic):
+    email = os.environ.get("SALONMAX_PUBLIC_SUPPORT_EMAIL", "webuyanysunbed@gmail.com").strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        email = ""
+    return page(salon=tenant_record(tenant), mode="information", topic=topic,
+                support_email=email, support_name="Salon Max",
+                support_address="148 Wallasey Road, CH44 9AE")
+
+
 @bp.get("/salon/")
 def choose_salon():
     tenant = request.args.get("code", "").strip()
