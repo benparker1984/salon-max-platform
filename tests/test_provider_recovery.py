@@ -33,6 +33,9 @@ def tenant(platform):
     yield business,site,device,headers
     with app.app_context():
         p.platform_execute('delete from web_pi_backoffices where tenant=?',(business,))
+        p.platform_execute('delete from customer_erasure_acks where request_id in (select request_id from customer_erasures where tenant=?)',(business,))
+        p.platform_execute('delete from customer_erasures where tenant=?',(business,))
+        p.platform_execute('delete from salon_privacy_settings where tenant=?',(business,))
         for table in ['shared_records','shared_receipts','shared_enrolment','cloud_redemptions','shared_assets']:
             p.platform_execute(f'delete from {table} where tenant=?',(business,))
         for table in ['cloud_customer_balance_ledger','cloud_customer_minute_ledger','cloud_customer_balance_summary','cloud_customer_minute_summary','cloud_customers','cloud_support_notes','cloud_sync_events','cloud_device_licences','cloud_terminal_registry','cloud_business_sites','platform_media']:
@@ -80,6 +83,7 @@ def test_complete_database_backup_restores_into_empty_database(platform, tenant)
     business, site, device, headers = tenant
     assert app.test_client().post('/v1/sync/events/push', json=sale(device), headers=headers).status_code == 200
     snapshot = owner_client(app).get('/platform/backups/database.json').json
+    erasure_journal=owner_client(app).get('/platform/privacy/erasure-journal.json').json
     url = os.environ['SALONMAX_DATABASE_URL']
     name = 'salonmax_backup_check_' + uuid.uuid4().hex[:12]
     base = urlparse(url)
@@ -87,13 +91,15 @@ def test_complete_database_backup_restores_into_empty_database(platform, tenant)
     with psycopg.connect(url, autocommit=True) as admin:
         admin.execute(sql.SQL('create database {}').format(sql.Identifier(name)))
     try:
-        result = restore(snapshot, target)
+        with pytest.raises(ValueError,match='CURRENT independent'):
+            restore(snapshot,target)
+        result = restore(snapshot, target, erasure_journal)
         assert result['tables'] == len(snapshot['tables'])
         with psycopg.connect(target) as restored:
             assert restored.execute('select minutes_available from cloud_customer_minute_summary where business_account_public_id=%s', (business,)).fetchone()[0] == 30
             assert restored.execute('select count(*) from cloud_customer_minute_ledger where business_account_public_id=%s', (business,)).fetchone()[0] == 1
         with pytest.raises(ValueError, match='not empty'):
-            restore(snapshot, target)
+            restore(snapshot, target, erasure_journal)
     finally:
         with psycopg.connect(url, autocommit=True) as admin:
             admin.execute(sql.SQL('drop database {}').format(sql.Identifier(name)))
@@ -1130,3 +1136,110 @@ def test_customer_information_is_public_but_deletion_requires_customer(platform,
     finally:
         with app.app_context():
             p.platform_execute('delete from web_accounts where account_id=?',(account,))
+
+
+def test_full_erasure_scrubs_events_rejects_resurrection_and_tracks_all_copies(platform,tenant):
+    import json
+    import salon_web as web
+    from werkzeug.security import generate_password_hash
+    app,p=platform
+    business,_,device,headers=tenant
+    client=app.test_client()
+    event=sale(device,'privacy-sale')
+    event['events'][0]['payload'].update(customer_first_name='PrivateCanary',customer_last_name='Erase',customer_email='privatecanary@example.test',notes='PrivateCanary private notes',extension={'address':'PrivateCanary'})
+    assert client.post('/v1/sync/events/push',json=event,headers=headers).status_code==200
+    cid=p.make_cloud_customer_public_id(business,123)
+    account=uuid.uuid4().hex;hashed=generate_password_hash('Full deletion password')
+    with app.app_context():
+        p.platform_execute("update cloud_customers set email='privatecanary@example.test',birthday='1980-01-01',postal_address='PrivateCanary address' where customer_public_id=?",(cid,))
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role,customer_id,password_hash) values(?,?,'privatecanary@example.test','customer',?,?)",(account,business,cid,hashed))
+    for browser in (client,):
+        with browser.session_transaction() as state:state.update(salon_account=account,salon_proof=web.digest(hashed),salon_csrf='privacy-test')
+    response=client.post(f'/salon/{business}/customer/delete-account',data={'csrf':'privacy-test','password':'Full deletion password','confirm':'delete','scope':'full'})
+    assert response.status_code==303
+    status_path=response.location
+    assert b'Deletion request received' in client.get(status_path).data
+    assert app.test_client().get(status_path.replace(business,'another-salon')).status_code==404
+    with app.app_context():
+        customer=p.platform_query_one('select * from cloud_customers where customer_public_id=?',(cid,))
+        assert (customer['first_name'],customer['last_name'],customer['status'])==('Deleted','customer','archived')
+        assert all(not customer[k] for k in ('email','phone','birthday','postal_address','notes','account_number'))
+        assert p.platform_query_one('select minutes_available from cloud_customer_minute_summary where customer_public_id=?',(cid,))['minutes_available']==30
+        assert not p.platform_query_one('select 1 from web_accounts where account_id=?',(account,))
+        assert 'PrivateCanary' not in json.dumps(p.platform_query_all('select payload_json from cloud_sync_events where business_account_public_id=?',(business,)))
+    # Even an authenticated old till cannot re-send names or reactivate a profile.
+    assert client.post('/v1/customers/profiles',json={'event_id':'profile_'+uuid.uuid4().hex,'customer_number':'123','customer_public_id':cid,'changes':{'status':'active'}},headers=headers).status_code==409
+    assert client.post('/v1/sync/events/push',json=event,headers=headers).status_code==200
+    event['events'][0]['local_event_id']='privacy-late-sale'
+    assert client.post('/v1/sync/events/push',json=event,headers=headers).status_code==200
+    with app.app_context():
+        assert 'PrivateCanary' not in json.dumps(p.platform_query_all('select payload_json from cloud_sync_events where business_account_public_id=?',(business,)))
+        assert p.platform_query_one('select first_name from cloud_customers where customer_public_id=?',(cid,))['first_name']=='Deleted'
+    jobs=client.get('/v1/privacy/erasures',headers=headers).json['erasures'];assert len(jobs)==1
+    job=jobs[0]
+    admin=owner_client(app)
+    path=f'/salon/{business}/privacy-requests'
+    assert admin.get(path).status_code==200
+    with admin.session_transaction() as state:csrf=state['salon_csrf']
+    assert admin.post(path,data={'csrf':csrf,'request_id':job['request_id'],'external_reviewed':'yes'}).status_code==303
+    assert b'Deletion request received' in client.get(status_path).data
+    assert client.post('/platform/privacy/journal-ack',data={'request_ids':'[]'}).status_code in (302,403)
+    token=admin.get('/platform/privacy/journal-ack').json['csrf']
+    assert admin.post('/platform/privacy/journal-ack',data={'csrf':token,'request_ids':json.dumps([job['request_id']])}).status_code==200
+    assert b'Deletion request received' in client.get(status_path).data
+    ack={'request_id':job['request_id'],'customer_id':cid,'version':job['cloud_erased_at']}
+    assert client.post('/v1/privacy/erasures',headers=headers,json={**ack,'version':'old'}).status_code==400
+    assert client.post('/v1/privacy/erasures',headers=headers,json=ack).status_code==200
+    assert b'Live-system deletion completed' in client.get(status_path).data
+    assert app.test_client().get('/platform/privacy/erasure-journal.json').status_code in (302,403)
+
+
+def test_restore_old_backup_reapplies_current_erasure_journal(platform,tenant):
+    import psycopg
+    from psycopg import sql
+    import customer_privacy
+    from restore_database_backup import restore
+    from werkzeug.security import generate_password_hash
+    app,p=platform
+    business,_,device,headers=tenant
+    assert app.test_client().post('/v1/sync/events/push',json=sale(device,'restore-erasure'),headers=headers).status_code==200
+    cid=p.make_cloud_customer_public_id(business,123);account=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role,customer_id,password_hash) values(?,?,'restore-private@example.test','customer',?,?)",(account,business,cid,generate_password_hash('Restore password')))
+    snapshot=owner_client(app).get('/platform/backups/database.json').json
+    with app.app_context():
+        db=p.get_platform_db();row=p.platform_query_one('select * from web_accounts where account_id=?',(account,))
+        customer_privacy.start(db,business,row);db.commit()
+        journal=customer_privacy.journal(db)
+    url=os.environ['SALONMAX_DATABASE_URL'];name='salonmax_erasure_restore_'+uuid.uuid4().hex[:12]
+    target=urlparse(url)._replace(path='/'+name).geturl()
+    with psycopg.connect(url,autocommit=True) as admin:admin.execute(sql.SQL('create database {}').format(sql.Identifier(name)))
+    try:
+        restore(snapshot,target,journal)
+        with psycopg.connect(target) as db:
+            assert db.execute('select first_name,email,status from cloud_customers where customer_public_id=%s',(cid,)).fetchone()==('Deleted','','archived')
+            assert db.execute('select minutes_available from cloud_customer_minute_summary where customer_public_id=%s',(cid,)).fetchone()==(30,)
+            assert db.execute('select 1 from web_accounts where account_id=%s',(account,)).fetchone() is None
+    finally:
+        with psycopg.connect(url,autocommit=True) as admin:admin.execute(sql.SQL('drop database {}').format(sql.Identifier(name)))
+
+
+def test_global_privacy_and_owner_contact_settings(platform,tenant):
+    app,p=platform;business=tenant[0]
+    client=app.test_client()
+    for path in ('/salon/privacy','/salon/support','/salon/'):
+        response=client.get(path)
+        assert response.status_code==200
+        assert b'/salon/privacy' in response.data
+    path=f'/salon/{business}/privacy-settings'
+    assert b'Salon owner sign-in required' in client.get(path).data
+    assert client.post(path,data={'reviewed':'yes'}).status_code==403
+    admin=owner_client(app);assert admin.get(path).status_code==200
+    with admin.session_transaction() as state:csrf=state['salon_csrf']
+    data={'csrf':csrf,'controller_name':'Legal Salon','controller_address':'1 Test Road',
+          'controller_email':'privacy@example.test','reviewed':'yes'}
+    assert admin.post(path,data={**data,'csrf':'bad'}).status_code==400
+    assert admin.post(path,data=data).status_code==303
+    notice=client.get(f'/salon/{business}/customer/information/privacy')
+    assert b'Legal Salon' in notice.data and b'90 days' in notice.data
+    assert b'privacy@example.test' in notice.data

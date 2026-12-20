@@ -140,9 +140,11 @@ functionality and account deletion requirements. The wrapper source is unsigned.
 See [iPhone release preparation](ios/RELEASE.md) for the current scope, known
 App Store blockers and physical-device acceptance checks. Public support details
 are shown from Help; `SALONMAX_PUBLIC_SUPPORT_EMAIL` overrides the operator's
-default address. Online-account deletion preserves the salon's financial record
-and course minutes; complete personal-data erasure and retention policy remain
-release requirements.
+default address. Full customer deletion and the selected 90-day managed-backup
+policy are documented in [privacy operations](PRIVACY.md). De-identified financial
+and minute records remain; live-copy acknowledgements and the independent backup
+PC journal prevent a request being marked complete prematurely. Final provider
+arrangements and the signed iPhone build still require verification.
 
 ## Shared salon settings
 

@@ -30,7 +30,7 @@ def home(tmp_path):
 
 
 def test_bundle_restores_accounts_minutes_and_pending_writes(home, monkeypatch):
-    monkeypatch.setattr(bundle, 'cloud_snapshot', lambda root: (b'{"test":true}', 2))
+    monkeypatch.setattr(bundle, 'cloud_snapshot', lambda root: (b'{"test":true}', 2,b'{"format":"salonmax-erasure-journal","version":1,"erasures":[]}'))
     data, manifest = bundle.create_bundle(home)
     assert manifest['cloud_status'] == 'ok'
     assert manifest['databases']['databases/till_backoffice.db']['total_minutes'] == 56

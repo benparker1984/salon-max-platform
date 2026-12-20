@@ -8,6 +8,8 @@ targets:
     platform: iOS
     sources:
       - SalonMax.swift
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.salonmax.portal

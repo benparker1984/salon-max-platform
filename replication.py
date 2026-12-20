@@ -116,7 +116,7 @@ def reserve_minutes():
     db = p.get_platform_db()
     if p.postgres():
         db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))",(tenant,))
-    if not db.execute("select 1 from cloud_customers where business_account_public_id=? and customer_public_id=? and status='active'",
+    if not cancel and not db.execute("select 1 from cloud_customers where business_account_public_id=? and customer_public_id=? and status='active'",
                       (tenant,customer)).fetchone():
         return jsonify(ok=False,error="The linked customer account is unavailable."),409
     existing = db.execute("select * from cloud_redemptions where tenant=? and device=? and operation_id=?",
@@ -526,6 +526,9 @@ def register_customer():
                                   for f in ("first_name","last_name")):
             return jsonify(ok=False,error="Existing customer identity needs reconciliation."),409
         row = matches[0]
+    from customer_privacy import erased
+    if erased(db,tenant,row['customer_public_id']):
+        return jsonify(ok=False,error="This customer record was erased; create a new account instead."),409
     db.commit()
     response = jsonify(ok=True,customer_public_id=row["customer_public_id"],customer_number=row["customer_number"],account_number=row["account_number"])
     response.headers["Cache-Control"] = "no-store, private"

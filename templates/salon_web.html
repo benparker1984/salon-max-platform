@@ -4,17 +4,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{% if mode == 'erasure-status' and not job.completed_at %}<meta http-equiv="refresh" content="30">{% endif %}
 <title>{{ salon.business_name }} | Salon Max</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='backoffice.css' if slug else 'salon-web.css') }}">
+{% if slug %}<script src="{{ url_for('static',filename='customer-live.js',v='privacy2') }}" defer></script>{% endif %}
 {% if not slug %}
 <meta name="theme-color" content="#0c1523">
 <link rel="manifest" href="{{ url_for('salon.manifest', tenant=tenant) if tenant else url_for('static', filename='salon.webmanifest') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='salon-icon-192.png') }}">
 <script src="{{ url_for('static', filename='salon-pwa.js') }}" defer></script>
-{% if mode == 'dashboard' and account.role == 'customer' %}<script src="{{ url_for('static',filename='customer-live.js') }}" defer></script>{% endif %}
+{% if mode == 'dashboard' and account.role == 'customer' %}<script src="{{ url_for('static',filename='customer-live.js',v='privacy2') }}" defer></script>{% endif %}
 {% endif %}
 </head>
-<body><main {% if mode == 'dashboard' and account.role == 'customer' %}data-live-customer="true" data-login-url="{{ url_for('salon.customer_login',tenant=tenant) }}"{% endif %}>
+<body><main {% if mode == 'dashboard' and account.role == 'customer' %}data-live-customer="true" data-login-url="{{ url_for('salon.customer_login',tenant=tenant) }}"{% elif slug %}data-live-backoffice="true" data-privacy-revision="{{ privacy_revision }}"{% endif %}>
+{% if slug %}<p data-live-status role="status" aria-live="polite"></p>{% endif %}
 <div data-live-region="brand">
 {% if shared_logo_url %}<img src="{{ shared_logo_url }}" alt="{{ salon.business_name }} logo" style="max-width:180px;max-height:100px">{% endif %}
 {% if slug %}
@@ -31,11 +34,26 @@
 {% elif mode == 'information' %}
 {% if topic == 'privacy' %}
 <h2>Privacy and your account</h2>
-<p>{{ salon.business_name }} uses Salon Max to manage your salon account. Your name, contact details, date of birth, account number, purchases, course minutes and tanning history are used to provide salon services and keep records consistent between the salon and this app.</p>
-<p>Your salon's authorised team can access your salon record. Salon Max's software administrator can access records for support and system operation. Hosting, backup, email and payment services process information when those features are used. Payment card details are handled by the payment provider, not entered into the salon's customer record.</p>
-<p>Marketing preferences are separate from account access. You can change email and SMS preferences from your account. Signing in uses a session cookie; private account pages are not saved for offline viewing.</p>
-<p>You can delete your online login from your account. This removes your login and online registration details and withdraws marketing consent. Your salon's service, purchase and accounting records, including unused course minutes, remain with the salon. Contact the salon about access, correction, deletion of retained records and its retention policy. Backups may retain earlier records until they expire.</p>
-<p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') }}">Privacy questions and support</a></p>
+<p>Notice version: 2026-12-20. {{ salon.business_name }} uses Salon Max to manage your salon account.</p>
+<h3>Who is responsible?</h3>
+{% if privacy_settings %}<address>{{ privacy_settings.controller_name }}<br>{{ privacy_settings.controller_address }}<br><a href="mailto:{{ privacy_settings.controller_email }}">{{ privacy_settings.controller_email }}</a></address>
+{% else %}<p>Your salon is responsible for its customer service records. Contact {{ salon.business_name }} or Salon Max support below to identify the responsible business and raise a privacy request.</p>{% endif %}
+<p>Salon Max provides the software and processes salon records for the salon. Software support: {{ support_name }}, {{ support_address }}{% if support_email %}; <a href="mailto:{{ support_email }}">{{ support_email }}</a>{% endif %}.</p>
+<h3>Information and purposes</h3>
+<p>We use names, contact details, date of birth, account identifiers, login credentials, purchases, course minutes and tanning history to provide the account and salon services you request (performance of a contract). Date of birth supports age checks. Account and transaction information is used to keep tills, back office and this app consistent.</p>
+<p>Access controls, sign-in attempts, support records and deletion references help keep the service secure and resolve errors (legitimate interests in operating and protecting the service). Email and SMS marketing require separate consent. Withdrawing marketing consent does not close your account.</p>
+<h3>Access and service providers</h3>
+<p>Authorised salon staff and the Salon Max administrator can access records as needed for salon operations and support. DigitalOcean hosts the online service; Cloudflare handles web traffic and security; managed recovery backups are stored on the software manager's PC. Resend email, Twilio SMS and Stripe payment services process information only when their respective features are configured and used. Pay-at-salon requests do not collect card details in this app.</p>
+<p>Providers may process information outside the UK. Your salon and Salon Max must use appropriate provider agreements and transfer safeguards where required. Contact support for the providers and safeguards applicable to your salon.</p>
+<h3>Retention and deletion</h3>
+<p>While your account is open, the salon retains the information needed to provide your account, course balance and service history. You can initiate full deletion from the account screen without contacting support. This removes the online login, registration details, marketing records, names, contact details and date of birth, and instructs every registered till to remove those details.</p>
+<p>De-identified transaction amounts, dates, minute records and internal references remain for reconciliation and to stop old copies restoring erased details. These are pseudonymous records, not a promise of irreversible anonymity. Any legally required identifiable records must be separately justified, restricted and explained to you; full deletion is not marked complete while external review or a till acknowledgement is outstanding.</p>
+<p>Minimal deletion references are kept for as long as an old till or recovery copy could be restored. The salon retains de-identified financial and minute records while they are needed for accounting and reconciliation, and must review that continuing need. They are not used to contact you or rebuild your profile.</p>
+<p>Managed backups expire after 90 days. Until expiry they are kept beyond normal use for recovery only. If the backup PC is off, physical cleanup resumes when it next runs. A restored copy must have the current deletion journal reapplied before use. Offline tills are cleared when they reconnect, with outstanding copies shown on your private deletion status page. We aim to handle deletion requests without undue delay and within one month.</p>
+<h3>Your choices and rights</h3>
+<p>You can view and correct your details in the app, change marketing preferences, and delete your account. You may also ask for access, a copy of your data, correction, restriction or erasure, and object to processing where applicable. Contact your salon or Salon Max support. You may complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>
+<p>The service uses essential session cookies to sign you in and keep forms secure. Private account pages are not saved for offline viewing. No advertising-tracking SDK is included in the Salon Max iPhone app. The app does not make automated decisions about your eligibility to tan; salon staff remain responsible for eligibility and safety checks.</p>
+<p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') if tenant else url_for('salon.app_support') }}">Privacy questions and support</a></p>
 {% elif topic == 'support' %}
 <h2>Help with your account</h2>
 <p>Contact {{ salon.business_name }} directly for help with account access, course minutes, purchases, refunds or personal information. The salon can check your existing record and issue a new invitation if needed.</p>
@@ -43,22 +61,61 @@
 <h3>Software support and privacy enquiries</h3>
 <address>{{ support_name }}<br>{{ support_address }}</address>
 {% if support_email %}<p><a href="mailto:{{ support_email }}">{{ support_email }}</a></p>{% endif %}
-<p><a href="{{ url_for('salon.customer_access',tenant=tenant,action='reset') }}">Reset your password</a></p>
+{% if tenant %}<p><a href="{{ url_for('salon.customer_access',tenant=tenant,action='reset') }}">Reset your password</a></p>{% endif %}
 {% else %}
 <h2>Your online account has been deleted</h2>
 <p>Your login and online registration details have been removed and marketing consent withdrawn. You have been signed out. Your salon record, purchases and remaining minutes have been preserved. Contact your salon for any further data deletion request.</p>
 {% endif %}
-<p><a href="{{ url_for('salon.customer_login',tenant=tenant) }}">Back to your salon</a></p>
+<p><a href="{{ url_for('salon.customer_login',tenant=tenant) if tenant else url_for('salon.choose_salon') }}">{{ 'Back to your salon' if tenant else 'Choose your salon' }}</a></p>
+{% elif mode == 'erasure-status' %}
+<h2>{{ 'Live-system deletion completed' if job.completed_at else 'Deletion request received' }}</h2>
+<p>Your online login has been removed and marketing stopped. Names, contact details and date of birth have been removed from the hosted customer record.</p>
+<p>{{ 'Connected tills have acknowledged removal and the salon has reviewed external copies.' if job.completed_at else 'Copies on tills and any external systems are being checked. An offline till remains outstanding until it reconnects and acknowledges removal.' }}</p>
+<p>Keep or bookmark this private page to check progress. Do not share its link. We aim to finish requests within one month; if a problem delays completion, contact support using this reference.</p>
+<p>Reference: {{ job.request_id }}<br>Requested: {{ job.requested_at }}</p>
+<p>De-identified transaction amounts and minute records remain for reconciliation. Minimal internal references prevent old copies restoring your details. Managed backups expire after 90 days and deletion must be reapplied before any restored copy is used.</p>
+<p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') }}">Help with this request</a></p>
+{% elif mode == 'privacy-owner-login' %}
+<h2>Salon owner sign-in required</h2>
+<p>Sign in with this salon's owner web account to manage privacy requests. A till staff session does not grant access to these records.</p>
+<p><a href="{{ url_for('salon.login',tenant=tenant) }}">Sign in as salon owner</a></p>
+{% elif mode == 'privacy-settings' %}
+<h2>Salon privacy contact</h2>
+<p>Use the legal business responsible for this salon's customer records. Review the published privacy notice and provider arrangements before confirming it.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Legal business name<input name="controller_name" value="{{ settings.controller_name }}" maxlength="150" required></label>
+<label>Postal address<textarea name="controller_address" maxlength="500" required>{{ settings.controller_address }}</textarea></label>
+<label>Privacy contact email<input type="email" name="controller_email" value="{{ settings.controller_email }}" maxlength="254" required></label>
+<label><input type="checkbox" class="checkbox" name="reviewed" value="yes" required> These are this salon's correct legal business and privacy contact details.</label>
+<button>Save privacy contact</button></form>
+<p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='privacy') }}">View privacy notice</a></p>
+{% elif mode == 'erasure-requests' %}
+<h2>Customer deletion requests</h2>
+<p><a href="{{ url_for('privacy.privacy_settings',tenant=tenant) }}">Salon privacy contact and notice</a></p>
+<p>No request is complete until every registered till has acknowledged removal and external copies have been reviewed. Retiring a till does not prove its disk was erased.</p>
+{% for job in jobs %}<article class="course">
+<h3>{{ job.request_id }}</h3><p>Requested: {{ job.requested_at }} · {{ 'Completed' if job.completed_at else 'Outstanding' }}</p>
+{% for device in job.missing %}<p>Waiting for {{ device.terminal_name }} ({{ device.management_status }})</p>{% endfor %}
+{% if not job.journal_saved_at %}<p>Waiting for the independent recovery-deletion journal to be saved on the backup PC.</p>{% endif %}
+{% if not job.external_reviewed_at %}<form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="request_id" value="{{ job.request_id }}">
+<label><input type="checkbox" class="checkbox" name="external_reviewed" value="yes" required> I checked free-text notes, manual exports, messages, processor records and other external copies. Personal details have been deleted or any legally required retention has been documented and explained to the customer.</label>
+<button>Record external review</button></form>{% else %}<p>External review recorded: {{ job.external_reviewed_at }}</p>{% endif %}
+</article>{% else %}<p>No deletion requests.</p>{% endfor %}
 {% elif mode == 'delete-account' %}
-<h2>Delete your online account</h2>
-<p>This permanently removes your online login and registration details and withdraws marketing consent. All your signed-in sessions will lose access.</p>
-<p>Your salon record, transaction history and unused minutes remain with {{ salon.business_name }}. This does not refund or remove your course. Contact the salon to request deletion of other records or discuss a refund.</p>
+<h2>Delete your account and personal details</h2>
+<p>Full deletion permanently removes your login, registration details, marketing records, names, contact details and date of birth. It sends a deletion instruction to every registered till. All signed-in sessions lose access.</p>
+<p>This covers all locations of {{ salon.business_name }}. Accounts you created with other independent salon businesses are separate.</p>
+<p>Transaction amounts and course-minute records remain without your name or contact details. Minimal internal references are retained for reconciliation and to prevent deleted details being restored. This does not issue a refund. Your old account cannot be recovered automatically; speak to the salon about unused minutes or a refund before confirming if needed.</p>
+<p>Managed backups expire after 90 days. Offline tills and external copies are tracked on your private status page. We aim to finish within one month.</p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
+<label>What should be deleted?<select name="scope"><option value="full">Account and personal details across the salon</option><option value="online">Online login only — keep my salon details and minutes</option></select></label>
 <label>Confirm your password<input type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
-<label><input class="checkbox" type="checkbox" name="confirm" value="delete" required> Permanently delete my online account</label>
-<button class="danger">Delete my online account</button>
+<label><input class="checkbox" type="checkbox" name="confirm" value="delete" required> I understand and confirm the deletion selected above</label>
+<button class="danger">Confirm deletion</button>
 </form>
 <p><a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Keep my account</a></p>
 {% elif mode == 'invite-customer-email' %}
@@ -386,8 +443,8 @@
 {% endif %}</li>{% endfor %}</ul>
 {% endif %}
 {% if slug %}</section>{% endif %}
-{% if tenant and not slug %}
-<footer aria-label="Help and privacy"><p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') }}">Help</a> · <a href="{{ url_for('salon.customer_information',tenant=tenant,topic='privacy') }}">Privacy</a></p></footer>
+{% if not slug %}
+<footer aria-label="Help and privacy"><p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') if tenant else url_for('salon.app_support') }}">Help</a> · <a href="{{ url_for('salon.customer_information',tenant=tenant,topic='privacy') if tenant else url_for('salon.app_privacy') }}">Privacy</a></p></footer>
 {% endif %}
 </main></body>
 </html>

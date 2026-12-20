@@ -15,6 +15,7 @@ struct PortalView: View {
     @State private var canGoBack = false
     @State private var refresh = 0
     @State private var back = 0
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -36,6 +37,12 @@ struct PortalView: View {
                 if loading { ProgressView("Connecting to your salon…").padding(8) }
             }
             .navigationTitle("Salon Max")
+            .overlay {
+                if scenePhase != .active {
+                    Color(.systemBackground).ignoresSafeArea()
+                        .overlay(Text("Salon Max").font(.headline))
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -121,6 +128,11 @@ struct PortalWebView: UIViewRepresentable {
         }
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
             parent.loading = false; parent.failed = false; parent.canGoBack = view.canGoBack
+            if let path = view.url?.path,
+               path.contains("/customer/deletion-status/") || path.hasSuffix("/customer/information/account-deleted") {
+                view.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                    modifiedSince: .distantPast) {}
+            }
         }
         func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failure(error) }
         func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failure(error) }
@@ -141,7 +153,7 @@ struct PortalWebView: UIViewRepresentable {
             }
             if target.host == "www.salonmax.co.uk", target.path.hasPrefix("/salon/") {
                 decisionHandler(.allow)
-            } else if target.host == "checkout.stripe.com", action.targetFrame?.isMainFrame != false {
+            } else if (target.host == "checkout.stripe.com" || (target.host == "ico.org.uk" && action.navigationType == .linkActivated)), action.targetFrame?.isMainFrame != false {
                 decisionHandler(.cancel)
                 parent.loading = false
                 UIApplication.shared.open(target)

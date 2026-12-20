@@ -851,6 +851,14 @@ def upsert_cloud_import_customer(
         return {"conflict": True}
     existing = matches[0] if matches else None
 
+    from customer_privacy import erased
+    if erased(db,business_account_public_id,existing['customer_public_id'] if existing else '',customer_number):
+        return {"conflict": True}
+    if not customer_number and db.execute('select 1 from customer_erasures where tenant=? limit 1',(business_account_public_id,)).fetchone():
+        # An email/account-alias-only historical CSV cannot safely distinguish an
+        # erased customer from a new one. Require a stable customer reference.
+        return {"conflict": True}
+
     if existing is None:
         db.execute(
             """
@@ -5142,6 +5150,8 @@ def sync_events_push():
 
         if postgres():
             db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (event_business_id,))
+        from customer_privacy import filter_incoming
+        event_payload = filter_incoming(db,event_business_id,event_payload)
         payload_json = json.dumps(event_payload if event_payload is not None else {}, separators=(",", ":"), sort_keys=True)
         existing = db.execute(
             """

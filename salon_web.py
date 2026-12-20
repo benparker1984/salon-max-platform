@@ -107,6 +107,11 @@ def member(tenant, roles):
         )
         if not account or account["role"] not in roles:
             continue
+        if account['role']=='customer':
+            from customer_privacy import erased
+            if erased(p.get_platform_db(),tenant,account['customer_id']):
+                clear_customer_session()
+                abort(403)
         if account["password_hash"] and proof != digest(account["password_hash"]):
             if credential is team:
                 clear_team_session(tenant)
@@ -134,6 +139,9 @@ def page(**context):
             context.update(slug=address.lstrip("/"), sections=SECTIONS, account=team_account,
                            section={"manage": "staff", "offers": "packages"}.get(context["mode"]))
     token = session.setdefault("salon_csrf", secrets.token_urlsafe(32))
+    if context.get('slug'):
+        from customer_privacy import revision
+        context['privacy_revision']=revision(salon['business_account_public_id'])
     response = make_response(render_template("salon_web.html", csrf=token, **context))
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -638,6 +646,10 @@ def sign_in(tenant, customer_only=False):
         if role not in ROLES or len(login_name) > 254 or len(password) > 128:
             abort(400)
         if authenticate(tenant, login_name, role, password):
+            privacy_return=session.pop('privacy_return',None) if role=='owner' else None
+            if (privacy_return and privacy_return[0]==tenant and
+                    privacy_return[1] in {'manage_requests','privacy_settings'}):
+                return redirect(url_for('privacy.'+privacy_return[1],tenant=tenant),code=303)
             if role == "owner" and session.pop("busyness_settings_return", None) == tenant:
                 return redirect(url_for("salon.busyness_settings", tenant=tenant), code=303)
             pending = session.pop("customer_invite_return", None) if role in TEAM else None
@@ -846,12 +858,15 @@ def logout(tenant):
 
 @bp.route("/salon/<tenant>/customer/delete-account", methods=["GET", "POST"])
 def delete_customer_account(tenant):
-    salon = tenant_record(tenant)
+    from customer_privacy import salon_record
+    salon = salon_record(tenant)
     account = member(tenant, {"customer"})
     error = None
     if request.method == "POST":
         verify_csrf()
         throttle(tenant, "delete:" + account["account_id"])
+        if request.form.get('scope','online') not in {'full','online'}:
+            abort(400)
         if not check_password_hash(account["password_hash"] or DUMMY_HASH,
                                    request.form.get("password", "")):
             error = "Your password did not match. Your account has not been deleted."
@@ -867,6 +882,12 @@ def delete_customer_account(tenant):
             if not current or current["disabled"] or current["password_hash"] != account["password_hash"]:
                 db.rollback()
                 abort(403)
+            if request.form.get('scope')=='full':
+                from customer_privacy import start
+                receipt=start(db,tenant,account)
+                db.commit()
+                clear_customer_session()
+                return redirect(url_for('privacy.deletion_status',tenant=tenant,receipt=receipt),code=303)
             db.execute("delete from web_marketing_consent where tenant=? and customer_id=?",
                        (tenant, account["customer_id"]))
             db.execute("delete from web_marketing_outbox where tenant=? and customer_id=?",
@@ -882,12 +903,24 @@ def delete_customer_account(tenant):
 
 @bp.get('/salon/<tenant>/customer/information/<any(privacy,support,"account-deleted"):topic>')
 def customer_information(tenant, topic):
+    from customer_privacy import salon_record
     email = os.environ.get("SALONMAX_PUBLIC_SUPPORT_EMAIL", "webuyanysunbed@gmail.com").strip()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         email = ""
-    return page(salon=tenant_record(tenant), mode="information", topic=topic,
+    return page(salon=salon_record(tenant), mode="information", topic=topic,
                 support_email=email, support_name="Salon Max",
-                support_address="148 Wallasey Road, CH44 9AE")
+                support_address="148 Wallasey Road, CH44 9AE",
+                privacy_settings=p.platform_query_one('select * from salon_privacy_settings where tenant=?',(tenant,)))
+
+
+@bp.get('/salon/privacy',endpoint='app_privacy')
+@bp.get('/salon/support',endpoint='app_support')
+def app_information():
+    email=os.environ.get('SALONMAX_PUBLIC_SUPPORT_EMAIL','webuyanysunbed@gmail.com').strip()
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email):email=''
+    return page(salon={'business_name':'Salon Max customer app'},mode='information',
+                topic='privacy' if request.path.endswith('/privacy') else 'support',privacy_settings=None,
+                support_name='Salon Max',support_address='148 Wallasey Road, CH44 9AE',support_email=email)
 
 
 @bp.get("/salon/")

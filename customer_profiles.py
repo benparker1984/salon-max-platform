@@ -72,6 +72,9 @@ def profiles():
             where business_account_public_id=? and terminal_device_public_id=? and local_event_id=?
         """, (tenant, device, event_id)).fetchone()
         if not seen:
+            from customer_privacy import erased
+            if erased(db,tenant,str(body.get('customer_public_id') or ''),number):
+                return jsonify(ok=False,error="This customer record was erased."),409
             matches = db.execute("""
                 select customer_public_id,birthday,postal_address,profile_synced_at,status from cloud_customers
                 where business_account_public_id=? and customer_number=? and status in ('active','archived')

@@ -21,6 +21,7 @@ import customer_profiles
 import updates
 import database_backup
 import replication
+import customer_privacy
 from commercial import bp as commercial_bp
 
 app = provider.app
@@ -34,6 +35,7 @@ app.register_blueprint(customer_profiles.bp)
 app.register_blueprint(updates.bp)
 app.register_blueprint(database_backup.bp)
 app.register_blueprint(replication.bp)
+app.register_blueprint(customer_privacy.bp)
 app.context_processor(updates.template_context)
 app.config.update(MAX_CONTENT_LENGTH=10 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=storage.postgres())
@@ -63,6 +65,7 @@ def initialise():
             marketing.init_schema()
             updates.init_schema()
             replication.init_schema()
+            customer_privacy.init_schema()
             provider.platform_execute("""create table if not exists terminal_bed_inventory (
                 business_id text not null, site_id text not null, terminal_id text not null,
                 bed_number integer not null, primary key (business_id,site_id,terminal_id,bed_number)
@@ -119,7 +122,7 @@ def hosted_boundaries_and_device_auth():
         account = provider.platform_query_one('select * from cloud_business_accounts where business_account_public_id=?', (terminal['business_account_public_id'],))
         site = provider.platform_query_one('select * from cloud_business_sites where site_public_id=?', (terminal['site_public_id'],))
         allowed, _, message = provider.terminal_access_state(account, site, terminal)
-        if not allowed:
+        if not allowed and path != '/v1/privacy/erasures':
             return provider.json_error('BUSINESS_SUSPENDED', message, 403)
         if not business:
             return provider.json_error('IDENTITY_REQUIRED', 'Business identity is required.', 400)
@@ -147,7 +150,7 @@ app.view_functions['dashboard'] = lambda: redirect(url_for('salonmax_owner_conso
 def healthz():
     row = provider.platform_query_one('select count(*) as count from platform_recovery_runs')
     return jsonify(ok=True, product='salon-max-platform', database='postgres' if storage.postgres() else 'sqlite',
-                   release='salon-web-v19', recovery_applied=bool(row['count']))
+                   release='salon-web-v20', recovery_applied=bool(row['count']))
 
 
 @app.get('/platform/stats')
@@ -308,6 +311,7 @@ def sync_events_push():
             existing = db.execute('select id from cloud_sync_events where business_account_public_id=? and terminal_device_public_id=? and local_event_id=?', (business,device,event_id)).fetchone()
             if not existing:
                 event_payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
+                event_payload = customer_privacy.filter_incoming(db,business,event_payload)
                 if (event_type == 'transaction.completed' and replication.enabled(db,business)
                         and event_payload.get('customer_id') and not event_payload.get('customer_public_id')):
                     raise ValueError('Shared customer identity is required for financial changes.')

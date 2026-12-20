@@ -35,6 +35,10 @@ def cloud_snapshot(root):
                       'next': '/platform/backups/database.json'}).encode()
     with opener.open('https://www.salonmax.co.uk/platform-login', body, timeout=90) as response:
         raw = response.read()
+    with opener.open('https://www.salonmax.co.uk/platform/privacy/erasure-journal.json',timeout=30) as response:
+        journal=response.read()
+    if json.loads(journal).get('format')!='salonmax-erasure-journal':
+        raise ValueError('Current erasure journal is required for a recovery backup')
     data = json.loads(raw)
     if data.get('format') != 'salonmax-application-database' or data.get('version') != 1:
         raise ValueError('Unexpected hosted backup format')
@@ -45,7 +49,7 @@ def cloud_snapshot(root):
         raise ValueError('Hosted backup is missing vital account tables')
     if any(t['row_count'] != len(t['rows']) for t in data['tables']):
         raise ValueError('Hosted backup row count mismatch')
-    return raw, len(data['tables'])
+    return raw, len(data['tables']), journal
 
 
 def create_bundle(home):
@@ -113,8 +117,9 @@ def create_bundle(home):
                             add('pi/native-release/' + source.relative_to(updater / 'releases' / version).as_posix(), source.read_bytes())
                     manifest['native_version'] = version
             try:
-                raw, count = cloud_snapshot(root)
+                raw, count, journal = cloud_snapshot(root)
                 add('cloud/application-database.json', raw)
+                add('privacy/erasure-journal.json', journal)
                 manifest.update(cloud_status='ok', cloud_tables=count)
             except Exception as error:
                 # Still preserve the Pi if the internet/cloud is unavailable.

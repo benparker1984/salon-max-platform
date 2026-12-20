@@ -33,7 +33,7 @@ try {
         -Principal $principal -Description 'Encrypted daily Pi and hosted account database backup. Requires user signed in; catches up at sign-in.' -Force | Out-Null
     $mode = 'Interactive'
 }
-@{task=$taskName;logon_mode=$mode;daily_time='02:45';retention_days=30;backup_root=$BackupRoot} |
+@{task=$taskName;logon_mode=$mode;daily_time='02:45';retention_days=90;backup_root=$BackupRoot} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $BackupRoot 'schedule.json') -Encoding UTF8
 Write-Output ('Registered daily backup at 02:45; logon mode: ' + $mode)
 Start-ScheduledTask -TaskName $taskName

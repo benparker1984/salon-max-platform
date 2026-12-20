@@ -203,9 +203,10 @@ def sign_out(slug):
 
 
 def render(salon, slug, mode, **context):
+    from customer_privacy import revision
     csrf = session.setdefault("salon_csrf", secrets.token_urlsafe(32))
     response = make_response(render_template("backoffice.html", salon=salon, slug=slug, mode=mode,
-                                             sections=SECTIONS, csrf=csrf, **context))
+                                             sections=SECTIONS, csrf=csrf,privacy_revision=revision(salon['business_account_public_id']), **context))
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response

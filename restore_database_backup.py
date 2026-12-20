@@ -4,7 +4,7 @@ Never points at a default database. Refuses existing application tables/sequence
 """
 import argparse
 import base64
-from datetime import date, datetime
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal
 import json
 import os
@@ -19,11 +19,16 @@ def decode(value):
     return value
 
 
-def restore(snapshot, url):
+def restore(snapshot, url, erasure_journal=None):
     import psycopg
     from psycopg import sql
     if snapshot.get('format') != 'salonmax-application-database' or snapshot.get('version') != 1:
         raise ValueError('Unsupported backup')
+    if not erasure_journal or erasure_journal.get('format')!='salonmax-erasure-journal':
+        raise ValueError('Supply the CURRENT independent deletion journal before restoring any customer data')
+    captured=datetime.fromisoformat(snapshot['captured_at'])
+    if captured.tzinfo is None or captured < datetime.now(timezone.utc)-timedelta(days=90):
+        raise ValueError('This backup has expired under the 90-day retention policy')
     schemas = snapshot['schemas']
     if set(schemas) != {'public', 'salon_config'}:
         raise ValueError('Unexpected application schemas')
@@ -82,6 +87,19 @@ def restore(snapshot, url):
         for owner in snapshot['sequence_ownership']:
             db.execute(sql.SQL('alter sequence {}.{} owned by {}.{}.{}').format(
                 *[sql.Identifier(owner[k]) for k in ('sequence_schema', 'sequence_name', 'table_schema', 'table_name', 'column_name')]))
+        # Same transaction: an unsuccessful deletion replay leaves no restored DB.
+        from psycopg.rows import dict_row
+        db.row_factory=dict_row
+        class Adapter:
+            def execute(self,query,params=()):
+                if 'pragma_table_info' in query:
+                    return db.execute("select column_name as name from information_schema.columns where table_schema='public' and table_name='customer_erasures'")
+                return db.execute(query.replace('?','%s'),params)
+            def executescript(self,script):
+                for statement in script.split(';'):
+                    if statement.strip():self.execute(statement)
+        from customer_privacy import replay_journal
+        replay_journal(Adapter(),erasure_journal)
     return {'tables': len(snapshot['tables']), 'rows': count}
 
 
@@ -89,6 +107,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('snapshot', type=Path)
     parser.add_argument('--database-url-env', required=True, help='Environment variable containing a NEW EMPTY database connection URL')
+    parser.add_argument('--erasure-journal',type=Path,required=True,help='Current independent journal from the backup PC, NOT the journal in the old backup')
     args = parser.parse_args()
-    result = restore(json.loads(args.snapshot.read_text(encoding='utf-8')), os.environ[args.database_url_env])
+    result = restore(json.loads(args.snapshot.read_text(encoding='utf-8')), os.environ[args.database_url_env],json.loads(args.erasure_journal.read_text(encoding='utf-8-sig')))
     print(f"Restored and verified {result['tables']} tables, {result['rows']} rows.")

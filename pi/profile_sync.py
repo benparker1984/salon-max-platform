@@ -133,6 +133,9 @@ def main():
                 raise RuntimeError("Profile sync was not acknowledged.")
             return result
 
+        from privacy_sync import run as apply_erasures,expire_quarantine
+        expire_quarantine()
+        apply_erasures(db, settings['sync_api_base_url'].rstrip('/'), headers)
         sync(db, send)
 
         wait_file = Path.home() / "till-build/salon-wait.json"

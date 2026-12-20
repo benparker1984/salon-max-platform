@@ -20,20 +20,22 @@ cancellation, webhook retry and refund journeys have been verified.
 - Software contact supplied by the operator: Salon Max, 148 Wallasey Road, CH44 9AE.
   Public support email supplied by the operator: webuyanysunbed@gmail.com.
   SALONMAX_PUBLIC_SUPPORT_EMAIL can override the address.
-- Account deletion requires the signed-in customer's password and CSRF token,
-  removes the online account, registration/pairing details and marketing records,
-  and invalidates other signed-in sessions. It preserves salon records and minutes.
-- This is online-access deletion, not complete personal-data erasure. Before an
-  App Store submission, implement and verify an in-app route to initiate deletion
-  of all associated data not legally required to be retained. Determine the actual
-  retention policy, backup expiry, controller/processor identities and completion
-  times; update the notice accordingly. Do not describe the current page as a
-  final legal policy or claim Apple compliance.
+- Full deletion now removes personal details across the hosted service and paired
+  tills, protects against stale writes/restores, and tracks device, external-copy
+  and independent recovery-journal acknowledgements. Financial/minute records
+  remain de-identified. See [privacy operations](../PRIVACY.md).
+- Managed backups and registered recovery copies expire after 90 calendar days.
+  Public policy/support URLs and the source data inventory are in
+  [privacy disclosures](PRIVACY-DISCLOSURES.md). Review actual provider contracts,
+  locations, safeguards and retention before claiming regulatory compliance.
+- PrivacyInfo.xcprivacy declares the known account-linked data/purposes and the
+  UserDefaults reason for the selected salon preference. Verify the final archive
+  includes it and check Xcode's privacy report against the deployed providers.
 
 ## Build and TestFlight prerequisites
 
-1. Verify the legal business identity. Finalise the
-   privacy notice, data-retention/deletion procedure and App Store privacy labels.
+1. Verify each salon's legal contact and provider arrangements; enter the prepared
+   privacy disclosures accurately in App Store Connect.
 2. Supply the final 1024px app icon, App Store name, description and support URLs.
 3. On a Mac, install a supported Xcode and XcodeGen; run `xcodegen generate` in
    `ios/`. Open SalonMax.xcodeproj, choose the Apple Developer team and verify the

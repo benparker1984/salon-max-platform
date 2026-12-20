@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ salon.business_name }} | Salon Max Back Office</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='backoffice.css') }}">
+<script src="{{ url_for('static',filename='customer-live.js',v='privacy2') }}" defer></script>
 </head>
-<body><main>
+<body><main data-live-backoffice="true" data-privacy-revision="{{ privacy_revision }}" data-login-url="{{ url_for('backoffice.workspace',slug=slug,section='sign-in') }}">
+<p data-live-status role="status" aria-live="polite"></p><div data-live-region="backoffice-content">
 <header class="panel"><p>Salon Max Back Office</p><h1>{{ salon.business_name }}</h1></header>
 {% if mode == "login" %}
 <section class="panel auth">
@@ -176,4 +178,4 @@
 </div>
 {% endif %}
 {% endif %}
-</main></body></html>
+</div></main></body></html>

@@ -5552,7 +5552,30 @@ class NativeTillWindow(QMainWindow):
             self._sunbed_settings_signature = signature
             self.sunbed_board_page.refresh_view()
 
+    def refresh_privacy_state(self):
+        from . import privacy_runtime
+        jobs=privacy_runtime.pending(self.repo)
+        if not jobs:return
+        ids={int(job['local_id']) for job in jobs if job['local_id'] is not None}
+        privacy_runtime.redact_runtime(self.runtime_state,ids)
+        for page in (self.customer_summary_page,self.sell_tanning_page,self.sell_course_page,self.sell_products_page):
+            if getattr(page,'customer_id',None) in ids:
+                page.load_customer(page.customer_id)
+        # Open edit/history dialogs can otherwise keep their old labels/notes.
+        for widget in QApplication.topLevelWidgets():
+            if isinstance(widget,(EditCustomerDialog,TransactionHistoryDialog)) and getattr(widget,'customer_id',None) in ids:
+                widget.reject();widget.deleteLater()
+        if self.current_customer_id in ids:
+            self.current_customer_id=None
+            self._ui_customer_signature=None
+            if self.stack.currentWidget() in (self.customer_summary_page,self.sell_tanning_page,self.sell_course_page,self.sell_products_page):
+                self.show_customer_search()
+        self.customer_search_page.refresh()
+        self.sunbed_board_page.refresh_view()
+        privacy_runtime.acknowledge(self.repo,jobs)
+
     def run_sync_cycle(self):
+        self.refresh_privacy_state()
         self.refresh_sunbed_settings()
         self.refresh_gpio_test_access()
         self.open_till_page.refresh_pair_device_access()

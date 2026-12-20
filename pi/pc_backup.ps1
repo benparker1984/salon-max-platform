@@ -12,6 +12,53 @@ $keyPath = Join-Path $BackupRoot 'backup.key'
 $statusPath = Join-Path $BackupRoot 'status.json'
 [IO.Directory]::CreateDirectory($backupDirectory) | Out-Null
 $lock = $null
+$RetentionDays = 90
+
+function ConvertTo-UtcTimestamp([object]$Value) {
+    if($Value -is [DateTime]){return $Value.ToUniversalTime()}
+    if($Value -is [DateTimeOffset]){return $Value.UtcDateTime}
+    return [DateTimeOffset]::Parse([string]$Value,[Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+}
+
+function Get-BackupTimestamp([string]$Name) {
+    if ($Name -notmatch '^salonmax-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z)\.smbak$') { throw 'Unexpected backup filename' }
+    return [DateTime]::ParseExact($Matches[1],"yyyy-MM-dd'T'HH-mm-ss'Z'",[Globalization.CultureInfo]::InvariantCulture,
+        [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal)
+}
+
+function Remove-ExpiredBackups([string]$Directory,[DateTime]$Now=[DateTime]::UtcNow) {
+    $root=[IO.Path]::GetFullPath($Directory)
+    foreach ($old in Get-ChildItem -LiteralPath $root -Filter '*.smbak' -File) {
+        $resolved=[IO.Path]::GetFullPath($old.FullName)
+        if ([IO.Path]::GetDirectoryName($resolved) -ne $root -or ($old.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe retention target' }
+        if ((Get-BackupTimestamp $old.Name) -le $Now.AddDays(-90)) { Remove-Item -LiteralPath $resolved }
+    }
+}
+
+function Remove-ExpiredRecoveryCopies([string]$Directory,[DateTime]$Now=[DateTime]::UtcNow) {
+    if(-not (Test-Path -LiteralPath $Directory)){return}
+    $root=[IO.Path]::GetFullPath($Directory)
+    foreach($copy in Get-ChildItem -LiteralPath $root -Directory){
+        $target=[IO.Path]::GetFullPath($copy.FullName)
+        if([IO.Path]::GetDirectoryName($target) -ne $root -or ($copy.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Unsafe recovery retention path'}
+        $metadata=Join-Path $target 'snapshot-retention.json'
+        if(-not (Test-Path -LiteralPath $metadata)){continue}
+        $created=ConvertTo-UtcTimestamp (Get-Content -LiteralPath $metadata -Raw | ConvertFrom-Json).created_at
+        if($created -le $Now.AddDays(-90)){
+            if(Get-ChildItem -LiteralPath $target -Recurse -Force | Where-Object {$_.Attributes -band [IO.FileAttributes]::ReparsePoint}){throw 'Recovery copy contains a link; manual review required'}
+            Remove-Item -LiteralPath $target -Recurse -Force
+        }
+    }
+}
+
+function Save-RecoveryJournalToExtraction([string]$Root,[string]$Destination) {
+    $journal=Join-Path $Root 'current-erasure-journal.json'
+    $packet=Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+    if($packet.format -ne 'salonmax-erasure-journal' -or $packet.version -ne 1){throw 'Invalid current recovery deletion journal'}
+    Copy-Item -LiteralPath $journal -Destination (Join-Path $Destination 'CURRENT-ERASURE-JOURNAL.json')
+    [IO.File]::WriteAllText((Join-Path $Destination 'READ-BEFORE-RESTORE.txt'),
+        'Quarantined recovery files. Do not start Salon Max or reconnect restored services until CURRENT-ERASURE-JOURNAL.json has been replayed against every restored database. The journal inside the old backup is not sufficient. Follow the current privacy recovery procedure.')
+}
 
 function Get-Sha256([byte[]]$Bytes) {
     $hash = [Security.Cryptography.SHA256]::Create()
@@ -59,9 +106,13 @@ function Test-Bundle([byte[]]$Bytes, [string]$Destination = '') {
         $reader = [IO.StreamReader]::new($entry.Open())
         try { $manifest = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
         if ($manifest.format -ne 'salonmax-recovery-bundle' -or $manifest.version -ne 1) { throw 'Invalid recovery bundle' }
+        $captured=ConvertTo-UtcTimestamp $manifest.created_at
+        if($captured -le [DateTime]::UtcNow.AddDays(-90)){throw 'Recovery bundle expired under the 90-day policy'}
         if ($manifest.databases.'databases/till_backoffice.db'.integrity -ne 'ok') { throw 'Live database integrity was not verified' }
         if ($Destination) {
             $destinationPath = [IO.Path]::GetFullPath($Destination)
+            $quarantine=[IO.Path]::GetFullPath((Join-Path $BackupRoot 'privacy-quarantine'))
+            if([IO.Path]::GetDirectoryName($destinationPath) -ne $quarantine){throw 'Extract only to a new directory immediately inside the protected privacy-quarantine folder'}
             if (Test-Path -LiteralPath $destinationPath) { throw 'Extraction destination must not already exist' }
         }
         foreach ($property in $manifest.files.PSObject.Properties) {
@@ -77,6 +128,7 @@ function Test-Bundle([byte[]]$Bytes, [string]$Destination = '') {
         }
         if ($Destination) {
             [IO.Directory]::CreateDirectory($destinationPath) | Out-Null
+            @{created_at=$manifest.created_at} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $destinationPath 'snapshot-retention.json') -Encoding UTF8
             foreach ($entry in $zip.Entries) {
                 if ($entry.FullName -ne 'manifest.json' -and -not $manifest.files.PSObject.Properties[$entry.FullName]) { throw 'Unlisted archive entry' }
                 $target = [IO.Path]::GetFullPath((Join-Path $destinationPath $entry.FullName))
@@ -105,10 +157,15 @@ try {
     if ($VerifyLatest -or $ExtractLatestTo) {
         $latest = Get-ChildItem $backupDirectory -Filter '*.smbak' | Sort-Object Name -Descending | Select-Object -First 1
         if (-not $latest) { throw 'No saved backup exists' }
+        if ((Get-BackupTimestamp $latest.Name) -le [DateTime]::UtcNow.AddDays(-90)) { throw 'This backup has expired under the 90-day retention policy' }
+        if ($ExtractLatestTo -and -not (Test-Path -LiteralPath (Join-Path $BackupRoot 'current-erasure-journal.json'))) { throw 'The independent deletion journal is required before recovery extraction' }
         $manifest = Test-Bundle (Unprotect-Archive ([IO.File]::ReadAllBytes($latest.FullName)) $key) $ExtractLatestTo
+        if($ExtractLatestTo){Save-RecoveryJournalToExtraction $BackupRoot $ExtractLatestTo}
         Write-Output ('Backup verified: ' + $latest.Name + '; hosted database: ' + $manifest.cloud_status)
         exit 0
     }
+    Remove-ExpiredBackups $backupDirectory
+    Remove-ExpiredRecoveryCopies (Join-Path $BackupRoot 'privacy-quarantine')
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = Join-Path $env:WINDIR 'System32\OpenSSH\ssh.exe'
     $start.Arguments = '-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 ' + $PiHost + ' python3 /home/benparker1984/Salon-Max/ops/create_backup_bundle.py'
@@ -183,17 +240,6 @@ try {
       recovery_receipt=$receiptStatus;
       message=$(if ($complete) {'Pi and hosted database captured and verified'} else {'Pi saved; hosted database unavailable'})
     } | ConvertTo-Json | Set-Content -LiteralPath $statusPath -Encoding UTF8
-    # Daily retention: keep 30 days, plus every copy made in the last 24 hours.
-    # Never prune on a partial or failed run.
-    if ($complete) {
-        $groups = Get-ChildItem $backupDirectory -Filter '*.smbak' | Sort-Object Name -Descending | Group-Object {$_.Name.Substring(9,10)}
-        $expired = $groups | Select-Object -Skip 30 | ForEach-Object {$_.Group}
-        foreach ($old in $expired) {
-            $resolved = [IO.Path]::GetFullPath($old.FullName)
-            if ([IO.Path]::GetDirectoryName($resolved) -ne [IO.Path]::GetFullPath($backupDirectory)) { throw 'Retention path escaped backup directory' }
-            if ($old.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-1)) { Remove-Item -LiteralPath $resolved }
-        }
-    }
     Write-Output ('Saved and verified ' + $name + '; hosted database: ' + $manifest.cloud_status)
     if (-not $complete) { exit 2 }
 } catch {
