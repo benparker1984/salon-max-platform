@@ -861,7 +861,8 @@ def delete_customer_account(tenant):
             db = p.get_platform_db()
             # Recheck under a row lock: a changed password or revoked account must
             # invalidate this request, including a concurrent password reset.
-            current = db.execute("select password_hash,disabled from web_accounts where tenant=? and account_id=? for update",
+            lock = " for update" if p.postgres() else ""
+            current = db.execute("select password_hash,disabled from web_accounts where tenant=? and account_id=?" + lock,
                                  (tenant, account["account_id"])).fetchone()
             if not current or current["disabled"] or current["password_hash"] != account["password_hash"]:
                 db.rollback()
