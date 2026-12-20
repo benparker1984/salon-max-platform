@@ -85,8 +85,9 @@ provider console lists the login email and setup status.
 
 The hosted back office shows synced customers, recent till transactions and
 device check-ins, and links to staff access, online packages and marketing.
-Sunbed, pricing and store records managed here are hosted records. Hardware
-settings, local inventory, and till sessions are managed on the till. On the
+Enrolled salons share their sunbed, pricing, catalogue, inventory and business
+settings with the tills through the shared replication feed. Physical hardware
+wiring and cash sessions remain device-specific. On the
 platform business record, select **Link paired Pi back office** and save the
 verified private address beside its licensed terminal. The salon owner can
 then open the original Pi pages from the hosted dashboard while connected to
@@ -117,8 +118,8 @@ SALONMAX_STRIPE_WEBHOOK_SECRET, and SALONMAX_STRIPE_ACCOUNTS (a JSON object mapp
 salon business public IDs to connected Stripe account IDs). Create a connected
 accounts webhook for /salon/payments/webhook covering checkout.session.completed
 and checkout.session.async_payment_succeeded. Start with Stripe test mode.
-Confirmed purchases credit the hosted minute ledger. The portal does not publish
-purchase credits through the existing device corrections feed.
+Confirmed purchases credit the shared minute ledger. Enrolled tills receive the
+resulting balance through the authoritative customer-state feed.
 
 Customers opt in separately for email and SMS. The worker checks current consent
 and the destination immediately before sending. Legacy marketing flags do not
@@ -138,6 +139,13 @@ supply the final app icon and privacy details and assess App Review minimum
 functionality and account deletion requirements. The wrapper source is unsigned.
 
 ## Shared salon settings
+
+The versioned customer/configuration replication paths and safe rollout are
+documented in [pi/SHARED-SYNC.md](pi/SHARED-SYNC.md). Enrolled salons edit the
+shared hosted records at `/salon/<tenant>/shared-settings`; their course catalogue
+is also the customer portal catalogue. Course-minute redemption requires online
+authorisation. Device-specific identity, wiring and cash sessions retain their
+own scope.
 
 A change to a shared setting must reach every location of that salon. Each
 setting has one shared record and edits from any supported interface update

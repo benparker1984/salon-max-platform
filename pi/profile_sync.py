@@ -20,19 +20,27 @@ def install(db):
     db.execute("""create table if not exists local_profile_outbox (
         id integer primary key, event_id text not null, customer_number text not null, changes text not null
     )""")
+    if "expected_version" not in {r["name"] for r in db.execute("pragma table_info(local_profile_outbox)")}:
+        db.execute("alter table local_profile_outbox add column expected_version text not null default ''")
     pairs = ", ".join(
         f"'{field}', case when new.{field} is not old.{field} then coalesce(new.{field}, '') end"
         for field in FIELDS
     )
     changed = " or ".join(f"new.{field} is not old.{field}" for field in FIELDS)
-    db.execute(f"""create trigger if not exists queue_customer_profile_edit
+    db.execute("drop trigger if exists queue_customer_profile_edit")
+    db.execute(f"""create trigger queue_customer_profile_edit
         after update of {", ".join(FIELDS)} on customers
         when new.profile_synced_at is old.profile_synced_at and ({changed})
         begin
-            insert into local_profile_outbox(event_id, customer_number, changes)
-            values ('profile_' || lower(hex(randomblob(16))), new.customer_number, json_object({pairs}));
+            insert into local_profile_outbox(event_id, customer_number, changes,expected_version)
+            values ('profile_' || lower(hex(randomblob(16))), new.customer_number, json_object({pairs}),coalesce(old.profile_synced_at,''));
         end
     """)
+    db.execute("""create trigger if not exists capture_manual_profile_version after insert on local_profile_outbox
+        when new.expected_version='' begin
+        update local_profile_outbox set expected_version=coalesce((select profile_synced_at from customers
+            where customer_number=new.customer_number),'') where id=new.id;
+        end""")
 
 
 def sync(db, send):
@@ -42,8 +50,18 @@ def sync(db, send):
         if number in blocked:
             continue
         changes = {key: value for key, value in json.loads(row["changes"]).items() if value is not None}
+        local_columns = {r["name"] for r in db.execute("pragma table_info(customers)")}
+        identity = ""
+        if "cloud_public_id" in local_columns:
+            local = db.execute("select cloud_public_id from customers where customer_number=?",(number,)).fetchone()
+            identity = str(local["cloud_public_id"] or "") if local else ""
+            if not identity or identity.startswith("pending_"):
+                blocked.add(number)
+                continue
         try:
-            send({"event_id": row["event_id"], "customer_number": number, "changes": changes})
+            result = send({"event_id": row["event_id"], "customer_number": number, "changes": changes,
+                "customer_public_id":identity,"expected_version":db.execute(
+                    "select expected_version from local_profile_outbox where id=?",(row["id"],)).fetchone()[0]})
         except HTTPError as error:
             if error.code not in (400, 409):
                 raise
@@ -52,6 +70,11 @@ def sync(db, send):
             continue
         with db:
             db.execute("delete from local_profile_outbox where id=?", (row["id"],))
+            if result.get("profile_synced_at") is not None:
+                db.execute("update local_profile_outbox set expected_version=? where customer_number=? and id>?",
+                    (result["profile_synced_at"],number,row["id"]))
+                db.execute("update customers set profile_synced_at=? where customer_number=?",
+                    (result["profile_synced_at"],number))
     for profile in send()["profiles"]:
         version = profile["profile_synced_at"]
         if not version:

@@ -7,11 +7,32 @@ import smtplib
 import sqlite3
 import uuid
 from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Iterable
+
+_TRANSACTION = ContextVar("till_transaction", default=None)
+
+
+def atomic_write(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self.connection() as db:
+            db.execute("begin immediate")
+            if kwargs.get("staff_user_id"):
+                staff=db.execute("select is_active from staff_users where id=?",(kwargs["staff_user_id"],)).fetchone()
+                if not staff or not staff["is_active"]:
+                    raise ValueError("This staff account is no longer active. Sign in again.")
+            if kwargs.get("customer_id"):
+                customer=db.execute("select is_active from customers where id=?",(kwargs["customer_id"],)).fetchone()
+                if not customer or not customer["is_active"]:
+                    raise ValueError("This customer account is archived or unavailable.")
+            return method(self, *args, **kwargs)
+    return wrapped
 
 @dataclass
 class TillSessionContext:
@@ -29,15 +50,44 @@ class TillRepository:
         self.database_path = Path(database_path)
         self.ensure_local_platform_tables()
         self.ensure_business_settings_platform_columns()
+        self.ensure_shared_customer_identity()
+        from . import shared_state
+        with self.connection() as db:
+            shared_state.install(db)
+
+    def ensure_shared_customer_identity(self):
+        with self.connection() as db:
+            columns = {r["name"] for r in db.execute("pragma table_info(customers)")}
+            if "cloud_public_id" not in columns:
+                db.execute("alter table customers add column cloud_public_id text")
+            db.execute("create unique index if not exists customer_cloud_identity on customers(cloud_public_id)")
+            db.execute("""create trigger if not exists identify_new_customer after insert on customers
+                when new.cloud_public_id is null begin
+                update customers set cloud_public_id='pending_' || lower(hex(randomblob(16))) where id=new.id;
+                end""")
+
+    def shared_bootstrap_pending(self):
+        return self.table_exists("replica_bootstrap") and bool(self.fetch_one("select 1 from replica_bootstrap where id=1"))
+
+    def mark_shared_bootstrap(self):
+        with self.connection() as db:
+            db.execute("create table if not exists replica_bootstrap(id integer primary key)")
+            db.execute("insert into replica_bootstrap values(1) on conflict do nothing")
 
     @contextmanager
     def connection(self):
-        conn = sqlite3.connect(self.database_path)
+        active = _TRANSACTION.get()
+        if active is not None and active[0] is self:
+            yield active[1]
+            return
+        conn = sqlite3.connect(self.database_path, timeout=30)
         conn.row_factory = sqlite3.Row
+        token = _TRANSACTION.set((self, conn))
         try:
             yield conn
             conn.commit()
         finally:
+            _TRANSACTION.reset(token)
             conn.close()
 
     def fetch_all(self, sql: str, params: Iterable = ()):
@@ -169,6 +219,13 @@ class TillRepository:
         local_event_uuid: str | None = None,
     ) -> str:
         event_id = str(local_event_uuid or f"evt_{uuid.uuid4().hex}")
+        if payload.get("staff_user_id"):
+            staff=self.fetch_one("select * from staff_users where id=?",(payload["staff_user_id"],))
+            if staff is not None and "shared_id" in staff.keys():
+                shared_id=staff["shared_id"] or "staff_"+uuid.uuid4().hex
+                if not staff["shared_id"]:
+                    self.execute("update staff_users set shared_id=? where id=?",(shared_id,staff["id"]))
+                payload={**payload,"staff_shared_id":shared_id,"staff_name":staff["name"]}
         payload_json = json.dumps(payload, separators=(",", ":"), sort_keys=True)
         self.execute(
             """
@@ -456,6 +513,65 @@ class TillRepository:
                 (last_minute_ledger_id, last_balance_ledger_id),
             )
         return {"applied_count": applied_count, "customer_ids": sorted(touched_customer_ids)}
+
+    def financial_generation(self):
+        return int(self.fetch_one("select coalesce(max(id),0) from local_sync_outbox")[0])
+
+    def apply_customer_state(self, payload, generation):
+        if payload.get("format") != "customer-state-v1":
+            raise ValueError("Unsupported customer state; balances were not changed.")
+        touched = []
+        with self.connection() as db:
+            db.execute("begin immediate")
+            if db.execute("select 1 from local_sync_outbox where status!='acknowledged' limit 1").fetchone():
+                raise ValueError("Sales are waiting to sync; keeping local balances.")
+            if db.execute("select coalesce(max(id),0) from local_sync_outbox").fetchone()[0] != generation:
+                raise ValueError("A sale changed during sync; retrying the snapshot.")
+            if db.execute("select 1 from sqlite_master where name='local_redemptions'").fetchone():
+                if db.execute("select 1 from local_redemptions where state in ('pending','authorised','cancelling') limit 1").fetchone():
+                    raise ValueError("A session authorisation is pending; keeping the local balance until it is resolved.")
+            columns = {r["name"] for r in db.execute("pragma table_info(customers)")}
+            if "cloud_public_id" not in columns:
+                db.execute("alter table customers add column cloud_public_id text")
+                db.execute("create unique index if not exists customer_cloud_identity on customers(cloud_public_id)")
+            for item in payload["customers"]:
+                public_id, number = item["customer_public_id"], item["customer_number"]
+                rows = db.execute("select * from customers where cloud_public_id=? or customer_number=?",
+                                  (public_id, number)).fetchall()
+                if len(rows) > 1 or (rows and rows[0]["cloud_public_id"] not in (None, "", public_id)):
+                    raise ValueError("Conflicting customer identities need review.")
+                pending=False
+                if db.execute("select 1 from sqlite_master where name='local_profile_outbox'").fetchone():
+                    pending=bool(db.execute("select 1 from local_profile_outbox where customer_number=?",(number,)).fetchone())
+                fields=[f for f in ("first_name","last_name","phone","email","birthday","postal_address","profile_synced_at") if f in columns]
+                if rows:
+                    old=rows[0]
+                    same_finance=(old["cloud_public_id"]==public_id and int(old["package_minutes"])==int(item["minutes_available"])
+                        and round(float(old["account_balance"]),2)==round(float(item["current_balance"]),2))
+                    same_profile=pending or (all(old[f]==item[f] for f in fields) and old["is_active"]==int(item["status"]=="active"))
+                    if same_finance and same_profile:
+                        continue
+                if not rows:
+                    cid = db.execute("""insert into customers(customer_number,account_number,first_name,last_name,
+                        phone,email,package_minutes,account_balance,is_active,cloud_public_id)
+                        values(?,?,?,?,?,?,?,?,?,?)""",
+                        (number,item["account_number"],item["first_name"],item["last_name"],item["phone"],
+                         item["email"],item["minutes_available"],item["current_balance"],
+                         int(item["status"] == "active"),public_id)).lastrowid
+                else:
+                    cid = rows[0]["id"]
+                    db.execute("""update customers set cloud_public_id=?,package_minutes=?,account_balance=?
+                        where id=?""", (public_id,item["minutes_available"],item["current_balance"],cid))
+                # Profile edits have a separate durable outbox; don't overwrite
+                # an unsent edit with the snapshot or fire its edit trigger.
+                if not pending:
+                    if "profile_synced_at" in columns:
+                        db.execute("update customers set profile_synced_at='__snapshot_import__' where id=?",(cid,))
+                    db.execute("update customers set " + ",".join(f + "=?" for f in fields) +
+                               ",is_active=? where id=?",
+                               (*[item[f] for f in fields],int(item["status"] == "active"),cid))
+                touched.append(cid)
+        return {"imported_count":len(touched), "customer_ids":touched}
 
     def apply_cloud_customer_directory(self, payload: dict) -> dict:
         if not isinstance(payload, dict):
@@ -797,6 +913,8 @@ class TillRepository:
     def apply_cloud_device_config(self, config_payload: dict):
         if not isinstance(config_payload, dict):
             return
+        if config_payload.get("remote_setup_status")=="shared_settings":
+            return
 
         business = config_payload.get("business") or {}
         site = config_payload.get("site") or {}
@@ -1108,6 +1226,8 @@ class TillRepository:
         terminal_name: str,
     ):
         reset_tables = [
+            "replica_pending", "replica_baseline", "replica_conflict", "replica_health", "replica_identity", "replica_uploaded_assets", "replica_site_mapping",
+            "local_profile_outbox", "local_course_sync", "local_redemptions",
             "transaction_lines",
             "transactions",
             "till_sessions",
@@ -1133,6 +1253,13 @@ class TillRepository:
                 row["name"]
                 for row in conn.execute("select name from sqlite_master where type = 'table'").fetchall()
             }
+
+            if "local_sync_outbox" in existing_tables and conn.execute(
+                "select 1 from local_sync_outbox where status!='acknowledged' limit 1").fetchone():
+                raise ValueError("Sync the pending sales before pairing this till with another salon.")
+            if "local_redemptions" in existing_tables and conn.execute(
+                "select 1 from local_redemptions where state in ('pending','authorised','cancelling') limit 1").fetchone():
+                raise ValueError("Finish or cancel pending session authorisations before pairing another salon.")
 
             for table_name in reset_tables:
                 if table_name in existing_tables:
@@ -1249,6 +1376,14 @@ class TillRepository:
                     "insert into pricing_rules (site_id, device_id, price_per_minute, is_active) values (?, null, 0.55, 1)",
                     (active_site_id,),
                 )
+            if active_site_id is not None:
+                if "devices" in existing_tables:
+                    conn.execute("delete from devices where site_id<>?",(active_site_id,))
+                if "terminals" in existing_tables and active_terminal_id is not None:
+                    conn.execute("delete from terminals where id<>?",(active_terminal_id,))
+                conn.execute("delete from sites where id<>?",(active_site_id,))
+            conn.execute("create table if not exists replica_bootstrap(id integer primary key)")
+            conn.execute("insert into replica_bootstrap values(1) on conflict do nothing")
 
     def authenticate_staff(self, pin_code: str):
         return self.fetch_one(
@@ -1374,6 +1509,7 @@ class TillRepository:
         if customer is None:
             return {}
         return {
+            "customer_public_id": str(customer["cloud_public_id"] or "") if "cloud_public_id" in customer.keys() else "",
             "customer_number": str(customer["customer_number"] or ""),
             "account_number": str(customer["account_number"] or ""),
             "customer_first_name": str(customer["first_name"] or ""),
@@ -1841,6 +1977,19 @@ class TillRepository:
         }
 
     def record_tanning_sale(
+        self, **kwargs,
+    ):
+        from . import redemptions
+        quote = self.quote_tanning_sale(customer_id=kwargs["customer_id"],site_id=kwargs["site_id"],
+            device_id=kwargs["device_id"],minutes=kwargs["minutes"],payment_method=kwargs["payment_method"])
+        authorisation = None
+        if int(quote["account_minutes_used"]) > 0:
+            key = json.dumps({k:kwargs[k] for k in ("customer_id","site_id","terminal_id","device_id","minutes","payment_method")},sort_keys=True)
+            authorisation = redemptions.authorise(self,kwargs["customer_id"],int(quote["account_minutes_used"]),key,kwargs["staff_user_id"])
+        return self._record_tanning_sale(authorisation=authorisation,**kwargs)
+
+    @atomic_write
+    def _record_tanning_sale(
         self,
         *,
         customer_id: int,
@@ -1851,6 +2000,7 @@ class TillRepository:
         payment_method: str,
         staff_user_id: int,
         till_session_id: int | None,
+        authorisation=None,
     ):
         customer = self.get_customer(customer_id)
         if customer is None:
@@ -1867,6 +2017,12 @@ class TillRepository:
         device = self.fetch_one("select * from devices where id = ?", (device_id,))
         device_name = device["device_name"] if device else "Unknown Device"
         account_minutes_used = int(quote["account_minutes_used"])
+        if account_minutes_used:
+            if not authorisation or authorisation["minutes"] != account_minutes_used:
+                raise ValueError("The account changed during authorisation. Cancel the pending authorisation and retry.")
+            intent = self.fetch_one("select state from local_redemptions where operation_id=?",(authorisation["operation_id"],))
+            if not intent or intent["state"] != "authorised":
+                raise ValueError("The authorisation is unavailable or has already been used.")
         cash_or_card_amount = float(quote["cash_or_card_amount"])
         effective_payment_method = quote["effective_payment_method"]
 
@@ -1955,6 +2111,7 @@ class TillRepository:
                 "minutes": minutes,
                 "payment_method": effective_payment_method,
                 "account_minutes_used": account_minutes_used,
+                "redemption_id": authorisation["operation_id"] if authorisation else "",
                 "total_amount": cash_or_card_amount,
                 "notes": notes,
                 "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1962,6 +2119,8 @@ class TillRepository:
             },
         )
 
+        if authorisation:
+            self.execute("update local_redemptions set state='complete' where operation_id=?",(authorisation["operation_id"],))
         return {
             "transaction_id": transaction_id,
             "transaction_number": transaction_number,
@@ -1975,6 +2134,7 @@ class TillRepository:
             "notes": notes,
         }
 
+    @atomic_write
     def record_retail_sale(
         self,
         *,
@@ -2101,6 +2261,7 @@ class TillRepository:
             "payment_method": payment_method,
         }
 
+    @atomic_write
     def record_package_sale(
         self,
         *,

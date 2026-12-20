@@ -33,6 +33,8 @@ def tenant(platform):
     yield business,site,device,headers
     with app.app_context():
         p.platform_execute('delete from web_pi_backoffices where tenant=?',(business,))
+        for table in ['shared_records','shared_receipts','shared_enrolment','cloud_redemptions','shared_assets']:
+            p.platform_execute(f'delete from {table} where tenant=?',(business,))
         for table in ['cloud_customer_balance_ledger','cloud_customer_minute_ledger','cloud_customer_balance_summary','cloud_customer_minute_summary','cloud_customers','cloud_support_notes','cloud_sync_events','cloud_device_licences','cloud_terminal_registry','cloud_business_sites','platform_media']:
             p.platform_execute(f'delete from {table} where business_account_public_id=?',(business,))
         p.platform_execute('delete from cloud_business_accounts where business_account_public_id=?',(business,))
@@ -100,6 +102,146 @@ def test_complete_database_backup_restores_into_empty_database(platform, tenant)
 def sale(device,event_id='sale-1',customer_id=123):
     return {'terminal_device_id':device,'events':[{'local_event_id':event_id,'event_type':'transaction.completed','created_at':'2026-11-10T12:00:00Z',
              'payload':{'customer_id':customer_id,'customer_first_name':'Verification','transaction_type':'package_sale','minutes_included':30,'transaction_number':event_id}}]}
+
+
+def test_shared_customer_identity_ignores_local_row_ids(platform,tenant):
+    app,p = platform
+    business,site,device,headers = tenant
+    client = app.test_client()
+    for event_id,local_id,number in [('identity-a',11,'1001'),('identity-b',999,'1001'),('identity-c',11,'1002')]:
+        event = sale(device,event_id,local_id)
+        event['events'][0]['payload']['customer_number'] = number
+        assert client.post('/v1/sync/events/push',json=event,headers=headers).status_code == 200
+    response = client.get('/v1/sync/customer-state',headers=headers)
+    assert response.status_code == 200
+    assert 'no-store' in response.headers['Cache-Control']
+    amounts = {r['customer_number']:r['minutes_available'] for r in response.json['data']['customers']}
+    assert amounts == {'1001':60,'1002':30}
+    assert client.get('/v1/sync/customer-state').status_code == 403
+
+
+def test_customer_registration_allocates_sequentially_and_is_idempotent(platform,tenant):
+    app,p = platform
+    _,_,_,headers = tenant
+    client = app.test_client()
+    profile = {'first_name':'New','last_name':'Customer','email':'new@example.test','birthday':'1990-01-01'}
+    body = {'creation_id':'pending_'+uuid.uuid4().hex,'profile':profile}
+    first = client.post('/v1/sync/register-customer',json=body,headers=headers)
+    assert first.status_code == 200
+    assert client.post('/v1/sync/register-customer',json=body,headers=headers).json == first.json
+    second = client.post('/v1/sync/register-customer',json={**body,'creation_id':'pending_'+uuid.uuid4().hex},headers=headers)
+    assert int(second.json['customer_number']) == int(first.json['customer_number'])+1
+    assert second.json['customer_public_id'] != first.json['customer_public_id']
+
+
+def test_course_reservations_prevent_double_spend_and_double_debit(platform,tenant):
+    app,p=platform
+    business,site,device,headers=tenant
+    client=app.test_client()
+    assert client.post('/v1/sync/events/push',json=sale(device,'fund-course',123),headers=headers).status_code==200
+    customer=client.get('/v1/sync/customer-state',headers=headers).json['data']['customers'][0]['customer_public_id']
+    first={'operation_id':uuid.uuid4().hex,'customer_public_id':customer,'minutes':20}
+    path='/v1/sync/reserve-minutes'
+    assert client.post(path,json=first,headers=headers).json['state']=='reserved'
+    assert client.post(path,json=first,headers=headers).json['state']=='reserved'
+    other={**first,'operation_id':uuid.uuid4().hex}
+    rejected=client.post(path,json=other,headers=headers)
+    assert rejected.status_code==409 and rejected.json['definitive'] is True
+    event=sale(device,'reserved-session',123)
+    event['events'][0]['payload'].update(transaction_type='tanning_sale',account_minutes_used=20,
+        customer_public_id=customer,redemption_id=first['operation_id'])
+    for _ in range(2):
+        assert client.post('/v1/sync/events/push',json=event,headers=headers).status_code==200
+    assert client.get('/v1/sync/customer-state',headers=headers).json['data']['customers'][0]['minutes_available']==10
+    assert client.post(path,json={**first,'cancel':True},headers=headers).status_code==409
+    cancelled={**other,'minutes':5,'cancel':True}
+    assert client.post(path,json=cancelled,headers=headers).json['state']=='cancelled'
+    assert client.post(path,json={**cancelled,'cancel':False},headers=headers).json['state']=='cancelled'
+
+
+def test_shared_course_editor_projects_to_customer_catalogue_and_checks_versions(platform,tenant):
+    import hashlib
+    import json
+    app,p=platform
+    business,_,device,headers=tenant
+    client=app.test_client()
+    manager=owner_client(app)
+    path=f'/platform/business/{business}/shared-sync'
+    csrf=manager.get(path).json['csrf']
+    assert manager.post(path,json={'csrf':csrf,'seed_device':device,'reconciled':True}).status_code==200
+    course={'name':'Shared course','code':'SHARED30','minutes_included':30,'price':30.0,'validity_days':365,'is_active':1}
+    body={'operation_id':uuid.uuid4().hex,'edits':[{'kind':'package_products','key':'SHARED30','before':None,'after':course}]}
+    assert client.post('/v1/sync/shared-state',json=body,headers=headers).status_code==200
+    assert client.post('/v1/courses',json={'courses':[]},headers=headers).status_code==409
+    account=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values(?,?,'editor','owner')",(account,business))
+        row=p.platform_query_one("select payload from shared_records where tenant=? and kind='package_products'",(business,))
+    browser=app.test_client()
+    with browser.session_transaction() as state:
+        state['salon_account']=account
+        state['salon_csrf']='shared-editor-test'
+    editor=f'/salon/{business}/shared-settings?kind=package_products'
+    try:
+        assert browser.get(editor).status_code==200
+        assert app.test_client().get(editor).status_code==403
+        form={'csrf':'shared-editor-test','kind':'package_products','key':'SHARED30',
+              'revision':hashlib.sha256(row['payload'].encode()).hexdigest(),'price':'35.00'}
+        assert browser.post(editor,data=form).status_code==303
+        assert browser.post(editor,data=form).status_code==409
+        with app.app_context():
+            offer=p.platform_query_one("select amount from web_offers where tenant=? and offer_id='till:SHARED30'",(business,))
+            assert offer['amount']==3500
+        response=client.post('/v1/sync/shared-state',json={'operation_id':uuid.uuid4().hex,'edits':[]},headers=headers)
+        assert response.json['records'][0]['payload']['price']==35.0
+    finally:
+        with app.app_context():
+            p.platform_execute('delete from web_accounts where account_id=?',(account,))
+
+
+def test_shared_image_upload_is_verified_and_only_published_when_referenced(platform,tenant):
+    import base64,hashlib
+    app,p=platform
+    business,_,_,headers=tenant
+    client=app.test_client()
+    png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aS9sAAAAASUVORK5CYII=')
+    digest=hashlib.sha256(png).hexdigest()
+    path='/v1/sync/assets/'+digest
+    public=f'/salon/{business}/shared-images/{digest}'
+    assert client.post(path,json={'content':base64.b64encode(png).decode()},headers=headers).status_code==200
+    assert client.get(public).status_code==404
+    assert client.get(path).status_code==403
+    assert client.post('/v1/sync/assets/'+'0'*64,json={'content':base64.b64encode(png).decode()},headers=headers).status_code==400
+    with app.app_context():
+        import replication,json
+        replication.exchange(p.get_platform_db(),business,'image-test',{'operation_id':uuid.uuid4().hex,'edits':[
+            {'kind':'business_settings','key':'salon','before':None,'after':{'business_name':'Shared logo','logo_asset':digest}}]})
+        p.get_platform_db().commit()
+    response=client.get(public)
+    assert response.status_code==200 and response.data==png
+    assert response.content_type=='image/png'
+    assert response.headers['X-Content-Type-Options']=='nosniff'
+
+
+def test_two_devices_cannot_reserve_the_same_course_minutes(platform,tenant):
+    app,p=platform
+    business,site,device,headers=tenant
+    second=device+'-second'
+    token='sm-lease:parallel-'+uuid.uuid4().hex
+    with app.app_context():
+        p.ensure_cloud_terminal_record(business,site,second,'Second test till')
+        p.upsert_cloud_device_licence(business_account_public_id=business,terminal_device_public_id=second,
+            licence_status='active',signed_token=token,issued_at=p.now_utc_text(),expires_at='2099-01-01T00:00:00Z',last_check_in_at=p.now_utc_text())
+    other={**headers,'X-SalonMax-Device-Id':second,'Authorization':'Bearer '+token}
+    client=app.test_client()
+    assert client.post('/v1/sync/events/push',json=sale(device,'parallel-fund'),headers=headers).status_code==200
+    customer=client.get('/v1/sync/customer-state',headers=headers).json['data']['customers'][0]['customer_public_id']
+    def reserve(auth):
+        return app.test_client().post('/v1/sync/reserve-minutes',headers=auth,json={
+            'operation_id':uuid.uuid4().hex,'customer_public_id':customer,'minutes':20}).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(reserve,[headers,other]))==[200,409]
+    assert client.get('/v1/sync/customer-state',headers=headers).json['data']['customers'][0]['minutes_available']==10
 
 
 def test_restoration_is_repeatable_without_overwriting(platform):

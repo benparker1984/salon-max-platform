@@ -118,6 +118,13 @@ def member(tenant, roles):
 
 
 def page(**context):
+    salon=context.get("salon")
+    if salon and "business_account_public_id" in salon.keys():
+        row=p.platform_query_one("select payload from shared_records where tenant=? and kind='business_settings' and record_key='salon'",
+                                 (salon["business_account_public_id"],))
+        logo=json.loads(row["payload"]).get("logo_asset") if row else None
+        if logo:
+            context["shared_logo_url"]=url_for("replication.public_image",tenant=salon["business_account_public_id"],digest=logo)
     team_account = context.pop("team_account", None)
     if team_account:
         from backoffice import SECTIONS, office_url

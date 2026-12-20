@@ -70,6 +70,9 @@ def offers(tenant):
 def sync_courses():
     tenant = g.device_terminal["business_account_public_id"]
     db = p.get_platform_db()
+    from replication import enabled
+    if request.method == "POST" and enabled(db,tenant):
+        return jsonify(ok=False,error="This salon uses shared course settings; use the current shared sync client."),409
     if request.method == "POST":
         body = request.get_json()
         changes = body.get("courses")
@@ -126,6 +129,9 @@ def manage(tenant):
             return redirect(url_for("checkout.manage", tenant=tenant), code=303)
         offer_id = request.form.get("retire")
         edit_id = request.form.get("edit")
+        from replication import enabled
+        if enabled(p.get_platform_db(),tenant):
+            return redirect(url_for("replication.editor",tenant=tenant,kind="package_products"),code=303)
         if request.form.get("action") == "import-till-courses":
             count = import_till_courses(tenant, request.form.get("courses", ""))
             flash(f"Imported {count} courses from the till list.", "courses")
@@ -169,7 +175,9 @@ def manage(tenant):
         where o.tenant=? and o.stripe_account='' and o.paid_at is null
         order by o.order_id
     """, (tenant,))
-    return web.page(salon=salon, mode="offers", pending=pending, offers=offers(tenant), sales=sales, team_account=account)
+    from replication import enabled
+    return web.page(salon=salon, mode="offers", pending=pending, offers=offers(tenant), sales=sales, team_account=account,
+        shared_courses_url=url_for("replication.editor",tenant=tenant,kind="package_products") if enabled(p.get_platform_db(),tenant) else None)
 
 
 def import_till_courses(tenant, raw):

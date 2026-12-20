@@ -994,11 +994,28 @@ def cloud_staff_public_id_from_local(local_staff_user_id) -> str:
 
 
 def ensure_cloud_customer_from_event(db, business_account_public_id: str, payload: dict):
+    # Local row IDs are only meaningful on their originating database. Prefer the
+    # shared identity, then an unambiguous salon account number for legacy tills.
+    public_id = str(payload.get("customer_public_id") or "").strip()
+    number = str(payload.get("customer_number") or "").strip()
+    if public_id or number:
+        if public_id:
+            matches = db.execute("""select customer_public_id from cloud_customers
+                where business_account_public_id=? and customer_public_id=?""",
+                (business_account_public_id, public_id)).fetchall()
+        else:
+            matches = db.execute("""select customer_public_id from cloud_customers
+                where business_account_public_id=? and customer_number=?""",
+                (business_account_public_id, number)).fetchall()
+        if len(matches) == 1:
+            return matches[0]["customer_public_id"]
+        if public_id or len(matches) > 1:
+            raise ValueError("Customer identity requires review; no financial entry was applied.")
     local_customer_id = payload.get("customer_id")
     customer_text = str(local_customer_id or "").strip()
     if not customer_text:
         return ""
-    customer_public_id = make_cloud_customer_public_id(business_account_public_id, customer_text)
+    customer_public_id = make_cloud_customer_public_id(business_account_public_id, "account:" + number if number else customer_text)
     customer_number = str(payload.get("customer_number") or customer_text).strip()
     account_number = str(payload.get("account_number") or "").strip()
     first_name = str(payload.get("customer_first_name") or "").strip()
@@ -1189,15 +1206,7 @@ def project_sync_event_to_ledgers(
         return
 
     transaction_type = str(payload.get("transaction_type") or "").strip()
-    customer_public_id = ""
-    if transaction_type == "minutes_topup" and str(payload.get("customer_id") or "").strip():
-        candidate = make_cloud_customer_public_id(business_account_public_id, payload["customer_id"])
-        if db.execute("""
-            select 1 from cloud_customers where business_account_public_id=? and customer_public_id=?
-        """, (business_account_public_id, candidate)).fetchone():
-            customer_public_id = candidate
-    if not customer_public_id:
-        customer_public_id = ensure_cloud_customer_from_event(db, business_account_public_id, payload)
+    customer_public_id = ensure_cloud_customer_from_event(db, business_account_public_id, payload)
     if not customer_public_id:
         return
 
@@ -1210,7 +1219,7 @@ def project_sync_event_to_ledgers(
         (terminal_device_public_id,),
     ).fetchone()
     site_public_id = str((terminal_row["site_public_id"] if terminal_row else "") or "")
-    staff_user_public_id = cloud_staff_public_id_from_local(payload.get("staff_user_id"))
+    staff_user_public_id = str(payload.get("staff_shared_id") or "") or cloud_staff_public_id_from_local(payload.get("staff_user_id"))
     transaction_number = str(payload.get("transaction_number") or "").strip()
     notes = str(payload.get("notes") or "").strip()
 
@@ -1269,6 +1278,25 @@ def project_sync_event_to_ledgers(
     if transaction_type == "tanning_sale":
         minutes_delta = int(payload.get("account_minutes_used") or 0)
         if minutes_delta > 0:
+            from replication import enabled
+            redemption = str(payload.get("redemption_id") or "")
+            if redemption:
+                reserved = db.execute("""select * from cloud_redemptions
+                    where tenant=? and device=? and operation_id=?""",
+                    (business_account_public_id,terminal_device_public_id,redemption)).fetchone()
+                if (not reserved or reserved["state"]!="reserved" or reserved["customer_id"]!=customer_public_id
+                        or reserved["minutes"]!=minutes_delta):
+                    raise ValueError("Course-minute authorisation does not match this session.")
+                db.execute("""update cloud_redemptions set state='committed'
+                    where tenant=? and device=? and operation_id=?""",
+                    (business_account_public_id,terminal_device_public_id,redemption))
+                db.execute("""update cloud_customer_minute_ledger set entry_type='minutes_redeemed',
+                    source_reference=?,notes=? where business_account_public_id=?
+                    and terminal_device_public_id=? and source_event_id=? and entry_type='minutes_reserved'""",
+                    (transaction_number,notes,business_account_public_id,terminal_device_public_id,redemption))
+                return  # Already debited once by the authorisation transaction.
+            if enabled(db,business_account_public_id):
+                raise ValueError("Authorise course minutes before starting a session.")
             summary_row = ensure_cloud_customer_minute_summary(db, business_account_public_id, customer_public_id)
             minutes_after = int(summary_row["minutes_available"] or 0) - minutes_delta
             db.execute(
@@ -5112,6 +5140,8 @@ def sync_events_push():
             )
             continue
 
+        if postgres():
+            db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (event_business_id,))
         payload_json = json.dumps(event_payload if event_payload is not None else {}, separators=(",", ":"), sort_keys=True)
         existing = db.execute(
             """

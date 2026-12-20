@@ -10,6 +10,7 @@ import re
 import socket
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -273,6 +274,11 @@ def process_sync_push_http(repo: TillRepository, log_path: Path = LOCAL_SYNC_HTT
             payload = json.loads(str(row["payload_json"] or "{}"))
         except json.JSONDecodeError:
             payload = {"raw_payload": str(row["payload_json"] or "")}
+        if payload.get("customer_id"):
+            customer = repo.get_customer(int(payload["customer_id"]))
+            if customer is not None and "cloud_public_id" in customer.keys():
+                payload["customer_public_id"] = str(customer["cloud_public_id"] or "")
+                payload["customer_number"] = customer["customer_number"]
         events.append(
             {
                 "local_event_id": local_event_uuid,
@@ -491,6 +497,8 @@ def pair_cloud_device(repo: TillRepository, *, pairing_code: str, terminal_name:
         expires_at=str(data.get("expires_at") or now_text),
         last_verified_at=now_text,
     )
+    if not previous_business_account_id and not repo.fetch_one("select 1 from transactions limit 1"):
+        repo.mark_shared_bootstrap()
     return data
 
 
@@ -509,6 +517,7 @@ def fetch_cloud_device_config(repo: TillRepository) -> dict | None:
     request_url = f"{base_url}/devices/{terminal_device_id}/config"
     headers = {
         "X-SalonMax-Device-Id": terminal_device_id,
+        "X-SalonMax-Business-Id":str(device_identity["business_account_public_id"] or ""),
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -566,6 +575,52 @@ def fetch_cloud_customer_corrections(repo: TillRepository) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def register_local_customers(repo: TillRepository):
+    settings = repo.sync_settings()
+    base = str(settings.get("sync_api_base_url") or "").rstrip("/")
+    identity,lease = repo.local_device_identity(),repo.current_licence_lease()
+    if identity is None or lease is None or not base.startswith("https://"):
+        raise ValueError("Customer registration requires a paired till and HTTPS.")
+    headers = {"Content-Type":"application/json","X-SalonMax-Device-Id":identity["terminal_device_public_id"],
+               "X-SalonMax-Business-Id":identity["business_account_public_id"],"Authorization":"Bearer " + lease["signed_token"]}
+    for customer in repo.fetch_all("select * from customers where cloud_public_id is null or cloud_public_id like 'pending_%'"):
+        body = {"creation_id":str(customer["cloud_public_id"] or ""),"customer_number":customer["customer_number"],
+            "profile":{f:str(customer[f] or "") for f in ("first_name","last_name","birthday","email","phone","postal_address") if f in customer.keys()}}
+        with urlopen(Request(base + "/sync/register-customer",data=json.dumps(body).encode(),headers=headers),timeout=15) as response:
+            result = json.load(response)
+        if result.get("ok") is not True:
+            raise ValueError("Customer identity needs attention.")
+        with repo.connection() as db:
+            db.execute("begin immediate")
+            db.execute("update customers set cloud_public_id=?,customer_number=?,account_number=? where id=?",
+                (result["customer_public_id"],result["customer_number"],result["account_number"],customer["id"]))
+            for row in db.execute("select id,payload_json from local_sync_outbox where status!='acknowledged'").fetchall():
+                payload = json.loads(row["payload_json"])
+                if str(payload.get("customer_id")) == str(customer["id"]):
+                    payload.update(customer_public_id=result["customer_public_id"],customer_number=result["customer_number"],account_number=result["account_number"])
+                    db.execute("update local_sync_outbox set payload_json=? where id=?",(json.dumps(payload,sort_keys=True),row["id"]))
+            if repo.table_exists("local_profile_outbox"):
+                db.execute("update local_profile_outbox set customer_number=? where customer_number=?",
+                           (result["customer_number"],customer["customer_number"]))
+
+
+def fetch_customer_state(repo: TillRepository):
+    settings = repo.sync_settings()
+    base = str(settings.get("sync_api_base_url") or "").rstrip("/")
+    identity, lease = repo.local_device_identity(), repo.current_licence_lease()
+    if not base.startswith("https://") or identity is None or lease is None:
+        raise ValueError("Customer sync requires a paired till and HTTPS.")
+    generation = repo.financial_generation()
+    headers = {"X-SalonMax-Device-Id":identity["terminal_device_public_id"],
+               "X-SalonMax-Business-Id":identity["business_account_public_id"],
+               "Authorization":"Bearer " + lease["signed_token"]}
+    with urlopen(Request(base + "/sync/customer-state", headers=headers), timeout=15) as response:
+        payload = json.load(response)
+    if payload.get("ok") is not True:
+        raise ValueError("Customer sync was not acknowledged.")
+    return repo.apply_customer_state(payload["data"], generation)
+
+
 def fetch_cloud_customer_directory(repo: TillRepository) -> dict | None:
     settings = repo.sync_settings()
     base_url = str(settings.get("sync_api_base_url") or "").strip().rstrip("/")
@@ -602,6 +657,35 @@ def fetch_cloud_customer_directory(repo: TillRepository) -> dict | None:
         return None
     data = response_json.get("data")
     return data if isinstance(data, dict) else None
+
+
+def run_background_action(parent,title,operation):
+    # A modal Qt event loop keeps bed timers running while HTTP/SQLite work runs
+    # in a worker. No UI objects are accessed from that worker.
+    class BusyDialog(QDialog):
+        def reject(self):
+            pass
+    dialog=BusyDialog(parent)
+    dialog.setWindowTitle(title)
+    dialog.setWindowFlag(Qt.WindowType.WindowCloseButtonHint,False)
+    layout=QVBoxLayout(dialog)
+    layout.addWidget(QLabel(title))
+    executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix="salon-operation")
+    future=executor.submit(operation)
+    timer=QTimer(dialog)
+    timer.timeout.connect(lambda:dialog.accept() if future.done() else None)
+    timer.start(50)
+    dialog.exec()
+    try:
+        return future.result()
+    finally:
+        executor.shutdown(wait=False)
+
+
+def customer_account_label(customer):
+    if "cloud_public_id" in customer.keys() and str(customer["cloud_public_id"] or "").startswith("pending_"):
+        return "Pending sync"
+    return str(customer["account_number"] or customer["customer_number"] or "-")
 
 
 def print_receipt_text(receipt_text: str) -> bool:
@@ -1228,6 +1312,8 @@ class CreateCustomerDialog(QDialog):
         self.birthday_input.setPlaceholderText("DD/MM/YYYY")
         self.birthday_input.textChanged.connect(self.update_age_preview)
         self.account_input = QLineEdit()
+        self.account_input.setReadOnly(True)
+        self.account_input.setPlaceholderText("Allocated when the account syncs")
         self.phone_input = QLineEdit()
         self.email_input = QLineEdit()
         self.age_preview = QLineEdit()
@@ -1306,6 +1392,7 @@ class EditCustomerDialog(QDialog):
         self.birthday_input.setPlaceholderText("DD/MM/YYYY")
         self.birthday_input.textChanged.connect(self.update_age_preview)
         self.account_input = QLineEdit(str(customer_row["account_number"] or ""))
+        self.account_input.setReadOnly(True)
         self.phone_input = QLineEdit(str(customer_row["phone"] or ""))
         self.email_input = QLineEdit(str(customer_row["email"] or ""))
         self.age_preview = QLineEdit()
@@ -3428,7 +3515,7 @@ class CustomerSummaryPage(QWidget):
         birthday_display = self.repo.birthday_for_display(customer["birthday"]) or "-"
         age_display = format_age_label(str(customer["birthday"] or ""))
         self.customer_meta.setText(
-            f"Customer #{customer['customer_number']} | DOB {birthday_display} | Age {age_display} | Account {customer['account_number'] or '-'}"
+            f"Account {customer_account_label(customer)} | DOB {birthday_display} | Age {age_display}"
         )
         self.account_snapshot.setText(
             f"Course minutes ready: {int(customer['package_minutes'] or 0)}"
@@ -3576,9 +3663,8 @@ class CustomerSearchPage(QWidget):
         for row in rows:
             birthday = self.repo.birthday_for_display(row["birthday"])
             text = (
-                f"{row['customer_number']} | {row['first_name']} {row['last_name']} | "
+                f"Account {customer_account_label(row)} | {row['first_name']} {row['last_name']} | "
                 f"DOB {birthday or '-'} | "
-                f"Acc {row['account_number'] or '-'} | "
                 f"GBP {float(row['account_balance'] or 0):.2f} | "
                 f"{int(row['package_minutes'] or 0)} mins"
             )
@@ -3957,7 +4043,7 @@ class SellTanningPage(QWidget):
             button.setChecked(value == payment_method)
         self.update_price_preview()
 
-    def load_customer(self, customer_id: int):
+    def load_customer(self, customer_id: int, preserve_selection=False):
         self.customer_id = customer_id
         customer = self.repo.get_customer(customer_id)
         if customer is None:
@@ -3969,9 +4055,10 @@ class SellTanningPage(QWidget):
         self.title.setText(f"Sell Tanning - {customer['first_name']} {customer['last_name']}")
         self.minutes_metric.setText(str(int(customer["package_minutes"] or 0)))
         self.checkout_customer_label.setText(
-            f"{customer['first_name']} {customer['last_name']} | Acc {customer['account_number'] or '-'}"
+            f"{customer['first_name']} {customer['last_name']} | Account {customer_account_label(customer)}"
         )
-        self.populate_site_choices()
+        if not preserve_selection:
+            self.populate_site_choices()
         self.update_price_preview()
 
     def update_price_preview(self):
@@ -4104,7 +4191,7 @@ class SellTanningPage(QWidget):
                 return
 
         try:
-            result = self.repo.record_tanning_sale(
+            sale_args = dict(
                 customer_id=self.customer_id,
                 site_id=site_id,
                 terminal_id=int(self.session.till_session.terminal_id),
@@ -4114,6 +4201,7 @@ class SellTanningPage(QWidget):
                 staff_user_id=int(self.session.staff_row["id"]),
                 till_session_id=self.session.till_session.id if self.session.till_session else None,
             )
+            result = run_background_action(self,"Authorising and saving session",lambda:self.repo.record_tanning_sale(**sale_args))
         except ValueError as exc:
             QMessageBox.warning(self, "Sale Blocked", str(exc))
             return
@@ -4172,7 +4260,7 @@ class SellTanningPage(QWidget):
             PendingSale(
                 customer_id=self.customer_id,
                 customer_name=f"{customer['first_name']} {customer['last_name']}",
-                customer_account=customer["account_number"] or "",
+                customer_account=customer_account_label(customer),
                 minutes=result["minutes"],
                 payment_method=result["payment_method"],
                 total_amount=round(float(result["total_amount"]) + basket_total, 2),
@@ -4279,13 +4367,20 @@ class SellProductsPage(QWidget):
         self.title.setText(f"Serving {customer['first_name']} {customer['last_name']}")
         self.refresh_products()
 
-    def refresh_products(self):
+    def refresh_products(self,preserve_choice=False):
         rows = self.repo.active_retail_products(self.search_box.text())
+        signature=tuple(tuple(r) for r in rows)
+        if preserve_choice and signature==getattr(self,"_products_signature",None):
+            return
+        choice=self.product_combo.currentData()
+        self._products_signature=signature
         self.product_combo.clear()
         for row in rows:
             group = f"{row['group_name']} | " if row["group_name"] else ""
             label = f"{group}{row['name']} | GBP {float(row['price'] or 0):.2f} | Stock {int(row['stock_quantity'] or 0)}"
             self.product_combo.addItem(label, int(row["id"]))
+        if preserve_choice:
+            self.product_combo.setCurrentIndex(self.product_combo.findData(choice))
         self.update_total()
 
     def update_total(self):
@@ -4434,12 +4529,19 @@ class SellCoursePage(QWidget):
         self.title.setText(f"Serving {customer['first_name']} {customer['last_name']}")
         self.refresh_courses()
 
-    def refresh_courses(self):
+    def refresh_courses(self,preserve_choice=False):
         rows = self.repo.active_package_products()
+        signature=tuple(tuple(r) for r in rows)
+        if preserve_choice and signature==getattr(self,"_courses_signature",None):
+            return
+        choice=self.package_combo.currentData()
+        self._courses_signature=signature
         self.package_combo.clear()
         for row in rows:
             label = f"{row['name']} | {int(row['minutes_included'] or 0)} mins | GBP {float(row['price'] or 0):.2f}"
             self.package_combo.addItem(label, int(row["id"]))
+        if preserve_choice:
+            self.package_combo.setCurrentIndex(self.package_combo.findData(choice))
         self.update_total()
 
     def update_total(self):
@@ -5036,6 +5138,15 @@ class NativeTillWindow(QMainWindow):
         self.groundhog_action = self.menuBar().addAction("Ground Hog")
         self.groundhog_action.triggered.connect(self.show_groundhog)
         self.groundhog_action.setVisible(False)
+        self.cancel_authorisations_action=self.menuBar().addAction("Cancel pending authorisations")
+        self.cancel_authorisations_action.triggered.connect(self.cancel_pending_authorisations)
+        self.cancel_authorisations_action.setVisible(False)
+        self.resolve_sync_action=self.menuBar().addAction("Review sync conflict")
+        self.resolve_sync_action.triggered.connect(self.review_sync_conflict)
+        self.resolve_sync_action.setVisible(False)
+        self.review_profiles_action=self.menuBar().addAction("Review customer detail edits")
+        self.review_profiles_action.triggered.connect(self.review_profile_edits)
+        self.review_profiles_action.setVisible(False)
 
         self.login_page = LoginPage(repo, self.handle_login, self.show_device_setup)
         self.device_setup_page = DeviceSetupPage(repo, self.handle_device_paired, self.show_login_or_setup)
@@ -5175,11 +5286,110 @@ class NativeTillWindow(QMainWindow):
     def refresh_gpio_test_access(self):
         from .groundhog import owner_allowed
         self.groundhog_action.setVisible(owner_allowed(self.repo, self.session.staff_row))
+        self.resolve_sync_action.setVisible(owner_allowed(self.repo,self.session.staff_row))
+        self.review_profiles_action.setVisible(owner_allowed(self.repo,self.session.staff_row))
         allowed = self.gpio_test_allowed()
+        self.cancel_authorisations_action.setVisible(allowed)
         for button in self.sunbed_board_page.findChildren(QPushButton):
             if button.text() == "GPIO Test":
                 button.setVisible(allowed)
                 button.setEnabled(allowed)
+
+    def review_profile_edits(self):
+        from .groundhog import owner_allowed
+        from . import profile_review
+        if not owner_allowed(self.repo,self.session.staff_row):
+            return
+        if not self.repo.table_exists("local_profile_outbox"):
+            return
+        try:
+            review=run_background_action(self,"Loading customer detail edits",lambda:profile_review.load(self.repo))
+        except Exception:
+            QMessageBox.warning(self,"Review unavailable","Connect this till and retry. Pending customer edits are retained.")
+            return
+        if not review["pending"]:
+            QMessageBox.information(self,"Customer details","There are no pending customer detail edits.")
+            return
+        remote={r["customer_number"]:r for r in review["remote"]}
+        details=[]
+        for customer in review["local"]:
+            details.append("Account "+customer["customer_number"])
+            cloud=remote.get(customer["customer_number"],{})
+            for field in profile_review.FIELDS:
+                if customer.get(field)!=cloud.get(field):
+                    details.append(f"  {field}: local {customer.get(field)!r}; cloud {cloud.get(field)!r}")
+            details.append(f"  Active: local {bool(customer['is_active'])}; cloud {cloud.get('status')}")
+        box=QMessageBox(self)
+        box.setWindowTitle("Review customer detail edits")
+        box.setText("Review the field differences under Show Details. Use cloud details to replace the pending local details, or keep the local edits and resubmit them against the current cloud version. Minutes and money balances are unchanged.")
+        box.setDetailedText("\n".join(details))
+        cloud_button=box.addButton("Use cloud details",QMessageBox.ButtonRole.AcceptRole)
+        local_button=box.addButton("Keep local edits",QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Cancel",QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        preference="cloud" if box.clickedButton() is cloud_button else "local" if box.clickedButton() is local_button else None
+        if preference:
+            try:
+                run_background_action(self,"Saving customer detail review",lambda:profile_review.resolve(self.repo,review,preference))
+                QMessageBox.information(self,"Review saved","The next sync will check these details again.")
+            except Exception:
+                QMessageBox.warning(self,"Review needed","Details changed or the review could not be applied. Refresh and review again.")
+
+    def review_sync_conflict(self):
+        from .groundhog import owner_allowed
+        from . import shared_state
+        if not owner_allowed(self.repo,self.session.staff_row):
+            return
+        if not self.repo.table_exists("replica_conflict"):
+            QMessageBox.information(self,"Shared data","There are no saved shared-data conflicts.")
+            return
+        with self.repo.connection() as db:
+            pending=db.execute("select body from replica_pending limit 1").fetchone()
+            conflict=db.execute("select response from replica_conflict where id=1").fetchone()
+            if not pending or not conflict:
+                QMessageBox.information(self,"Shared data","There are no saved shared-data conflicts.")
+                return
+            edits=json.loads(pending["body"])["edits"]
+            remote={(e["kind"],e["key"]):e["payload"] for e in json.loads(conflict["response"])["records"]}
+            stamp=shared_state.fingerprint(shared_state.records(db))
+        box=QMessageBox(self)
+        box.setWindowTitle("Review shared-data conflict")
+        box.setText(f"{len(edits)} shared record edit(s) are waiting for review.\n\nUse cloud versions to replace these local edits, or keep local edits and submit them against the latest saved cloud versions. Unpublished local records will be archived when choosing cloud versions. Stock movements are retained with either choice. Customer balances are not changed by this choice.")
+        details=[]
+        for edit in edits:
+            other=remote.get((edit["kind"],edit["key"]),{})
+            details.append(edit["kind"].replace("_"," ")+": "+str(edit["after"].get("name",edit["key"])))
+            for field,value in edit["after"].items():
+                if value!=other.get(field):
+                    if field in {"pin_code","smtp_password"}:
+                        details.append("  "+field+": different (values hidden)")
+                    else:
+                        details.append(f"  {field}: local {str(value)[:200]!r}; cloud {str(other.get(field))[:200]!r}")
+        box.setDetailedText("\n".join(details))
+        cloud=box.addButton("Use cloud versions",QMessageBox.ButtonRole.AcceptRole)
+        local=box.addButton("Keep local edits",QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Cancel",QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        choice="cloud" if box.clickedButton() is cloud else "local" if box.clickedButton() is local else None
+        if choice:
+            try:
+                run_background_action(self,"Resolving shared-data conflict",lambda:shared_state.resolve(self.repo,choice,stamp))
+                QMessageBox.information(self,"Review saved","The choice was saved. The next sync will check the latest cloud data again.")
+            except Exception:
+                QMessageBox.warning(self,"Review needed","The data changed or the review could not be applied. Refresh and review again.")
+
+    def cancel_pending_authorisations(self):
+        if not self.gpio_test_allowed():
+            return
+        reply=QMessageBox.question(self,"Cancel unstarted sessions","Release course minutes held for pending sessions that have not started?")
+        if reply!=QMessageBox.StandardButton.Yes:
+            return
+        from . import redemptions
+        try:
+            count=run_background_action(self,"Cancelling pending authorisations",lambda:redemptions.cancel_pending(self.repo))
+            QMessageBox.information(self,"Authorisations cancelled",f"Cancelled {count} pending authorisation(s).")
+        except Exception:
+            QMessageBox.warning(self,"Cancellation pending","The cancellation was not confirmed. Check the connection and retry; the request is retained.")
 
     def show_groundhog(self):
         from .groundhog import show
@@ -5222,16 +5432,14 @@ class NativeTillWindow(QMainWindow):
         pairing_required = device_pairing_required(self.repo)
         if pairing_required:
             return False
-        cloud_lease = fetch_cloud_licence_lease(self.repo)
-        if cloud_lease:
-            self.store_cloud_lease(cloud_lease)
+        if self.repo.shared_bootstrap_pending():
+            self._waiting_for_shared_bootstrap=True
+            self.show_business_locked("Loading this salon's shared data. Keep the till connected; trading becomes available after initialisation.")
+            return False
         locked, message = business_access_locked(self.repo)
         if locked:
             self.show_business_locked(message)
             return False
-        cloud_config = fetch_cloud_device_config(self.repo)
-        if cloud_config:
-            self.repo.apply_cloud_device_config(cloud_config)
         return True
 
     def show_login_or_setup(self):
@@ -5352,26 +5560,77 @@ class NativeTillWindow(QMainWindow):
             self.record_busyness_snapshot()
         except (OSError, ValueError, KeyError, IndexError):
             pass
+        if not hasattr(self,"_sync_executor"):
+            self._sync_executor = ThreadPoolExecutor(max_workers=1,thread_name_prefix="salon-sync")
+            self._sync_future = None
+        if self._sync_future is not None and not self._sync_future.done():
+            return
         try:
+            if self._sync_future is not None:
+                imported,lease,config = self._sync_future.result()
+                if lease:
+                    self.store_cloud_lease(lease)
+                locked,message = business_access_locked(self.repo)
+                if locked:
+                    self.show_business_locked(message)
+                if config:
+                    self.repo.apply_cloud_device_config(config)
+                touched=set(imported.get("customer_ids") or [])
+                if self.current_customer_id:
+                    current=self.repo.get_customer(self.current_customer_id)
+                    signature=tuple(current) if current is not None else None
+                    if signature!=getattr(self,"_ui_customer_signature",None):
+                        self._ui_customer_signature=signature
+                        touched.add(self.current_customer_id)
+                self.refresh_customer_views(list(touched))
+                current_widget=self.stack.currentWidget()
+                if current_widget==self.sell_course_page:
+                    self.sell_course_page.refresh_courses(preserve_choice=True)
+                elif current_widget==self.sell_products_page:
+                    self.sell_products_page.refresh_products(preserve_choice=True)
+                elif current_widget==self.sell_tanning_page:
+                    self.sell_tanning_page.update_price_preview()
+                elif current_widget==self.customer_search_page:
+                    self.customer_search_page.refresh()
+                elif current_widget==self.login_page:
+                    self.login_page.refresh_branding()
+                if getattr(self,"_waiting_for_shared_bootstrap",False) and not self.repo.shared_bootstrap_pending():
+                    self._waiting_for_shared_bootstrap=False
+                    self.show_login_or_setup()
+                if self.session.staff_row is not None:
+                    current_staff = self.repo.fetch_one("select * from staff_users where id=?",(self.session.staff_row["id"],))
+                    if current_staff is None or not current_staff["is_active"]:
+                        self.logout()
+                    else:
+                        self.session.staff_row = current_staff
+                        self.sync_session_to_pages()
+                self.refresh_runtime_settings_from_repo()
+                self.refresh_sunbed_settings()
+                self.refresh_gpio_test_access()
+                self.open_till_page.refresh_pair_device_access()
+                self.statusBar().showMessage("Shared data synced at " + datetime.now().strftime("%H:%M:%S"))
+                if self.repo.table_exists("local_profile_outbox") and self.repo.fetch_one("select count(*) from local_profile_outbox")[0]:
+                    self.statusBar().showMessage("Customer detail edits are waiting to sync — check the connection or resolve the sync warning.")
+        except Exception:
+            self.statusBar().showMessage("Sync needs attention — local changes are retained; cloud data may be out of date.")
+        def sync_in_background():
             settings = self.repo.sync_settings()
             if int(settings.get("sync_stub_enabled") or 0) == 1:
                 process_local_sync_stub(self.repo)
-            else:
-                process_sync_push_http(self.repo)
-            if not device_pairing_required(self.repo):
-                self.refresh_business_access()
-                correction_payload = fetch_cloud_customer_corrections(self.repo)
-                if correction_payload:
-                    applied = self.repo.apply_cloud_customer_corrections(correction_payload)
-                    if int(applied.get("applied_count") or 0) > 0:
-                        self.refresh_customer_views(applied.get("customer_ids") or [])
-                customer_directory_payload = fetch_cloud_customer_directory(self.repo)
-                if customer_directory_payload:
-                    imported = self.repo.apply_cloud_customer_directory(customer_directory_payload)
-                    if int(imported.get("imported_count") or 0) > 0:
-                        self.refresh_customer_views(imported.get("customer_ids") or [])
-        except Exception:
-            pass
+                return {},None,None
+            if device_pairing_required(self.repo):
+                return {},None,None
+            from . import shared_state
+            shared_state.bind(self.repo)
+            if self.repo.shared_bootstrap_pending() and self.repo.fetch_one(
+                "select 1 from customers where cloud_public_id is null or cloud_public_id like 'pending_%' limit 1"):
+                raise ValueError("Reconcile the unlinked customer records before loading this replacement till.")
+            register_local_customers(self.repo)
+            process_sync_push_http(self.repo)
+            imported = fetch_customer_state(self.repo)
+            shared_state.sync(self.repo)
+            return imported,fetch_cloud_licence_lease(self.repo),fetch_cloud_device_config(self.repo)
+        self._sync_future = self._sync_executor.submit(sync_in_background)
 
     def refresh_customer_views(self, customer_ids: list[int]):
         refreshed_ids = {int(value) for value in customer_ids if str(value).strip()}
@@ -5383,11 +5642,15 @@ class NativeTillWindow(QMainWindow):
             if current_widget == self.customer_summary_page:
                 self.customer_summary_page.load_customer(current_customer_id)
             elif current_widget == self.sell_tanning_page:
-                self.sell_tanning_page.load_customer(current_customer_id)
+                self.sell_tanning_page.load_customer(current_customer_id,preserve_selection=True)
             elif current_widget == self.sell_products_page:
-                self.sell_products_page.load_customer(current_customer_id)
+                customer=self.repo.get_customer(current_customer_id)
+                self.sell_products_page.title.setText(f"Serving {customer['first_name']} {customer['last_name']}")
+                self.sell_products_page.refresh_products(preserve_choice=True)
             elif current_widget == self.sell_course_page:
-                self.sell_course_page.load_customer(current_customer_id)
+                customer=self.repo.get_customer(current_customer_id)
+                self.sell_course_page.title.setText(f"Serving {customer['first_name']} {customer['last_name']}")
+                self.sell_course_page.refresh_courses(preserve_choice=True)
         if self.stack.currentWidget() == self.customer_search_page:
             self.customer_search_page.refresh()
 

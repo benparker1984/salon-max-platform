@@ -20,6 +20,7 @@ import marketing
 import customer_profiles
 import updates
 import database_backup
+import replication
 from commercial import bp as commercial_bp
 
 app = provider.app
@@ -32,6 +33,7 @@ app.register_blueprint(marketing.bp)
 app.register_blueprint(customer_profiles.bp)
 app.register_blueprint(updates.bp)
 app.register_blueprint(database_backup.bp)
+app.register_blueprint(replication.bp)
 app.context_processor(updates.template_context)
 app.config.update(MAX_CONTENT_LENGTH=10 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=storage.postgres())
@@ -60,6 +62,7 @@ def initialise():
             checkout.init_schema()
             marketing.init_schema()
             updates.init_schema()
+            replication.init_schema()
             provider.platform_execute("""create table if not exists terminal_bed_inventory (
                 business_id text not null, site_id text not null, terminal_id text not null,
                 bed_number integer not null, primary key (business_id,site_id,terminal_id,bed_number)
@@ -144,7 +147,7 @@ app.view_functions['dashboard'] = lambda: redirect(url_for('salonmax_owner_conso
 def healthz():
     row = provider.platform_query_one('select count(*) as count from platform_recovery_runs')
     return jsonify(ok=True, product='salon-max-platform', database='postgres' if storage.postgres() else 'sqlite',
-                   release='salon-web-v18', recovery_applied=bool(row['count']))
+                   release='salon-web-v19', recovery_applied=bool(row['count']))
 
 
 @app.get('/platform/stats')
@@ -252,6 +255,13 @@ def device_config(terminal_device_id):
     result = original_config(terminal_device_id)
     if result.status_code == 200:
         payload = result.get_json()
+        if replication.enabled(provider.get_platform_db(),g.device_terminal['business_account_public_id']):
+            site=provider.platform_query_one('select * from cloud_business_sites where site_public_id=?',(g.device_terminal['site_public_id'],))
+            payload['data'] = {'terminal_device_id':terminal_device_id,
+                'business_account_public_id':g.device_terminal['business_account_public_id'],
+                'licence_status':'active','remote_setup_status':'shared_settings',
+                'site':{'site_code':site['site_code'],'site_name':site['site_name']}}
+            return jsonify(payload)
         profile = setup_profile(g.device_terminal)
         # An uncommissioned hosted database is not a source of salon settings.
         # Leave existing Pi names, pricing, staff and hardware configuration alone.
@@ -298,6 +308,9 @@ def sync_events_push():
             existing = db.execute('select id from cloud_sync_events where business_account_public_id=? and terminal_device_public_id=? and local_event_id=?', (business,device,event_id)).fetchone()
             if not existing:
                 event_payload = event.get('payload') if isinstance(event.get('payload'), dict) else {}
+                if (event_type == 'transaction.completed' and replication.enabled(db,business)
+                        and event_payload.get('customer_id') and not event_payload.get('customer_public_id')):
+                    raise ValueError('Shared customer identity is required for financial changes.')
                 occurred_at = str(event.get('created_at') or provider.now_utc_text())
                 if not provider.parse_utc_text(occurred_at):
                     rejected.append({'local_event_id':event_id,'reason':'created_at must be a UTC timestamp.'})

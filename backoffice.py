@@ -267,6 +267,11 @@ def workspace(slug, section):
         """, (tenant,))
         destination = "sign-in" if owner or session.get("salon_account") else "register"
         return redirect(url_for("backoffice.workspace", slug=slug, section=destination))
+    from replication import enabled
+    shared_sections = {"settings":"business_settings","staff":"staff_users","pricing":"pricing_rules",
+                       "store":"retail_products","sunbeds":"sunbeds"}
+    if account["role"] == "owner" and section in shared_sections and enabled(p.get_platform_db(),tenant):
+        return redirect(url_for("replication.editor",tenant=tenant,kind=shared_sections[section]),code=303)
     if account["role"] == "owner" and request.method == "GET":
         linked_tills = [row for row in paired_tills(tenant) if row["origin"]]
         if linked_tills:

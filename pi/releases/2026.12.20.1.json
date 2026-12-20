@@ -1,0 +1,9 @@
+{
+  "release": {
+    "version": "2026.12.20.1",
+    "sha256": "a791aee592574f23e973463398d33cbaace602e1cd8d5d8af0dcf606572a7ecc",
+    "schema": 1,
+    "channel": "stable"
+  },
+  "signature": "ZE5fjLphRMnSQ8biKl4rQJrCEXCHPw0jHhooggRigRhrAsiBZbVb2uoHYaZwTgw3CVqDDDerCu79x9Gm4yMeBw=="
+}

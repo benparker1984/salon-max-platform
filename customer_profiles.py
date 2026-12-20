@@ -1,5 +1,6 @@
 """Shared customer profile writes and authenticated till synchronization."""
 import re
+import json
 from datetime import date, datetime, timezone
 
 from flask import Blueprint, g, jsonify, request
@@ -44,7 +45,7 @@ def save_profile(db, tenant, customer_id, changes, *, expected=None):
         where += " and profile_synced_at=?"
         params.append(expected)
     result = db.execute(
-        f"update cloud_customers set {assignments}, profile_synced_at=? where {where}",
+        f"update cloud_customers set {assignments}, profile_synced_at=?, updated_at=current_timestamp where {where}",
         tuple(params),
     )
     if result.rowcount != 1:
@@ -67,7 +68,7 @@ def profiles():
         if storage.postgres():
             db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (tenant,))
         seen = db.execute("""
-            select 1 from cloud_sync_events
+            select payload_json from cloud_sync_events
             where business_account_public_id=? and terminal_device_public_id=? and local_event_id=?
         """, (tenant, device, event_id)).fetchone()
         if not seen:
@@ -78,6 +79,10 @@ def profiles():
             """, (tenant, number)).fetchall()
             if len(matches) != 1:
                 return jsonify(ok=False, error="The salon customer number must match one active record."), 409
+            public_id = str(body.get("customer_public_id") or "")
+            from replication import enabled
+            if (public_id and public_id != matches[0]["customer_public_id"]) or (enabled(db,tenant) and not public_id):
+                return jsonify(ok=False,error="Shared customer identity is required."),409
             try:
                 match = matches[0]
                 if body.get("initial") is True:
@@ -86,25 +91,31 @@ def profiles():
                     if match["profile_synced_at"]:
                         changes = {}
                 if set(changes) == {"status"} and changes["status"] in ("active", "archived"):
+                    if body.get("expected_version") is not None and body["expected_version"] != match["profile_synced_at"]:
+                        raise ProfileError("Customer details changed; review the latest version.")
                     db.execute("""
                         update cloud_customers set status=?,profile_synced_at=?,updated_at=current_timestamp
                         where business_account_public_id=? and customer_public_id=?
                     """, (changes["status"], datetime.now(timezone.utc).isoformat(timespec="microseconds"),
                           tenant, match["customer_public_id"]))
                 elif changes:
-                    save_profile(db, tenant, match["customer_public_id"], changes)
+                    save_profile(db, tenant, match["customer_public_id"], changes, expected=body.get("expected_version"))
             except ProfileError as error:
                 db.rollback()
                 return jsonify(ok=False, error=str(error)), 400
+            version = db.execute("select profile_synced_at from cloud_customers where business_account_public_id=? and customer_public_id=?",
+                                 (tenant,match["customer_public_id"])).fetchone()["profile_synced_at"]
             db.execute("""
                 insert into cloud_sync_events
                     (business_account_public_id,terminal_device_public_id,local_event_id,event_type,occurred_at,payload_json)
-                values (?,?,?,'customer.profile.updated',?,'{}')
-            """, (tenant, device, event_id, p.now_utc_text()))
+                values (?,?,?,'customer.profile.updated',?,?)
+            """, (tenant, device, event_id, p.now_utc_text(),json.dumps({"profile_synced_at":version})))
             db.commit()
-        return jsonify(ok=True)
+        else:
+            version = json.loads(seen["payload_json"]).get("profile_synced_at")
+        return jsonify(ok=True,profile_synced_at=version)
     rows = db.execute("""
-        select customer_number,first_name,last_name,birthday,email,phone,postal_address,profile_synced_at,status
+        select customer_public_id,customer_number,first_name,last_name,birthday,email,phone,postal_address,profile_synced_at,status
         from cloud_customers
         where business_account_public_id=? and status in ('active','archived') and customer_number!=''
           and (select count(*) from cloud_customers other
