@@ -63,6 +63,14 @@ archives as GitHub artifacts. The first run compiled successfully but export was
 blocked by Apple's cloud-signing permission check with the Developer-role key.
 Do not describe a successful archive as a completed TestFlight upload.
 
+The operator approved a separate Admin-role **Salon Max Cloud Signing** team key
+after that failure. Signing uses `APP_STORE_SIGNING_PRIVATE_KEY` and
+`APP_STORE_SIGNING_KEY_ID`; the issuer remains `APP_STORE_CONNECT_ISSUER_ID`.
+The lower-role `APP_STORE_CONNECT_*` key remains available for API/build-status
+operations. Admin access spans the Apple team, so only trusted manually dispatched
+main-branch release code should receive signing secrets. No key contents belong
+in repository files, build artifacts, issue comments or chat.
+
 The 1024px opaque SM app icon is in Assets.xcassets, matching the portal's turquoise
 lettering and navy background. It was generated with the built-in image tool from
 the existing icon, then normalized to Apple's required dimensions. Generation

@@ -37,4 +37,5 @@ details across the salon. Rename/review labels with the final native navigation.
 On-device release checks must cover account creation/reset, full deletion,
 marketing withdrawal, private status receipt, back-navigation after sign-out or
 deletion, WebKit data clearing and app-switcher privacy overlay. The iOS changes
-have not been compiled or verified on an iPhone in this Windows workspace.
+compile successfully on the GitHub macOS runner. Physical-iPhone checks remain
+outstanding and must be completed through the signed TestFlight build.
