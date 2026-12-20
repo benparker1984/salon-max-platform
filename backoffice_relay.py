@@ -175,7 +175,7 @@ def result(slug,job_id):
         if(!r.ok)throw Error();const d=await r.json();if(d.ready){location.reload();return;}
         if(Date.now()-started>65000)throw Error();setTimeout(poll,700);}catch(e){document.getElementById('status').textContent=
         'The till did not reply. A submitted change may have completed. Check the record before repeating a payment or adjustment.';}}poll();</script>'''
-        return Response(html,mimetype='text/html',headers={'Cache-Control':'no-store'})
+        return Response(html,mimetype='text/html',headers={'Cache-Control':'no-store','X-SalonMax-Office-Pending':poll})
     data=json.loads(job['response']);prefix='/'+slug+'/office'
     p.platform_execute('delete from backoffice_relay_jobs where job_id=?',(job_id,))
     if data.get('error'):return unavailable(slug,'The paired till could not complete this request.'),502
@@ -195,7 +195,7 @@ def result(slug,job_id):
         canonical=prefix+job['path']
         body=(''.join(parser.output)+'<script>history.replaceState(null,"",'+json.dumps(canonical)+');</script>').encode()
     response=Response(body,status=data['status'],content_type=content_type,
-                    headers={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'})
+                    headers={'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-SalonMax-Office-Response':'1'})
     disposition=data.get('disposition','')
     if disposition.startswith('attachment') and '\r' not in disposition and '\n' not in disposition:
         response.headers['Content-Disposition']=disposition

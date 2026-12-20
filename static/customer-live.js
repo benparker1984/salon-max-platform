@@ -13,16 +13,31 @@
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(location.href, {
+      let response = await fetch(location.href, {
         credentials: 'same-origin', cache: 'no-store', signal: controller.signal
       });
+      const pending = response.headers.get('X-SalonMax-Office-Pending');
+      if (pending) {
+        const resultUrl = response.url;
+        if (new URL(pending, location.href).origin !== location.origin) throw new Error('Invalid refresh destination');
+        while (!controller.signal.aborted) {
+          const check = await fetch(pending, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
+          if (!check.ok) { response = check; break; }
+          if ((await check.json()).ready) {
+            response = await fetch(resultUrl, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal});
+            break;
+          }
+          await new Promise(resolve => setTimeout(resolve, 300));
+        }
+        if (controller.signal.aborted) throw new Error('Refresh timed out');
+      }
       if (response.status === 403 || response.status === 401) {
         status.textContent = 'Please sign in again to view this account.';
         main.replaceChildren(status);
         if (main.dataset.loginUrl) location.assign(main.dataset.loginUrl);
         return;
       }
-      if (response.redirected) {
+      if (response.redirected && response.headers.get('X-SalonMax-Office-Response') !== '1') {
         if (new URL(response.url).origin === location.origin) location.assign(response.url);
         return;
       }

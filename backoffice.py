@@ -22,7 +22,7 @@ SECTIONS = {
     "dashboard": "Dashboard", "settings": "Business Settings", "sunbeds": "Sunbed Settings",
     "customers": "Customers", "staff": "Staff", "pricing": "Pricing", "packages": "Packages",
     "course-orders": "Course Orders", "awaiting-payments": "Awaiting Payments",
-    "store": "Store", "transactions": "Transactions", "tills": "Till Activity", "reports": "Reports",
+    "store": "Store", "transactions": "Transactions", "tills": "Till Sessions", "reports": "Reports",
 }
 CATALOG = {
     "sunbeds": ("Bed name", "Maximum minutes"),

@@ -54,6 +54,7 @@ def main():
     for name in ('backoffice_relay_worker.py','backoffice_relay_protocol.py','unified_backoffice_web.py','shared_images.py'):
         value=(stage/name).read_text();compile(value,name,'exec');destinations[root/name]=value
     destinations[root/'templates/business_settings_extra.html']=(stage/'business_settings_extra.html').read_text()
+    destinations[root/'static/customer-live.js']=(stage/'customer-live.js').read_text()
     compile(code,str(application),'exec')
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ');backup=root/'ops/unified-office-rollback'/stamp;backup.mkdir(parents=True)
     manifest={}
