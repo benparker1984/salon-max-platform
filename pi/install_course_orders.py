@@ -16,11 +16,13 @@ def patch_application(source):
 
 
 def patch_navigation(source):
-    if 'data-course-orders' in source:return source
+    if 'data-course-orders' in source:
+        return source.replace('data-course-orders href="{{ url_for(\'course_orders.index\') }}"',
+                              'data-course-orders href="{{ url_for(\'course_orders.index\',awaiting=False) }}"')
     marker='<a href="{{ url_for(\'packages\') }}">Packages</a>'
     if source.count(marker)!=1:raise ValueError('Inspect the original package navigation before patching')
     return source.replace(marker,marker+'''
-            <a data-course-orders href="{{ url_for('course_orders.index') }}">Course Orders</a>
+            <a data-course-orders href="{{ url_for('course_orders.index',awaiting=False) }}">Course Orders</a>
             <a data-awaiting-payments href="{{ url_for('course_orders.index',awaiting=True) }}">Awaiting Payments</a>''',1)
 
 
@@ -35,7 +37,8 @@ def main():
     # Existing code and every existing navigation target must survive the addition.
     assert updated.replace('from course_orders_web import install as _install_course_orders\n_install_course_orders(app, get_db)\n\n','')==original.replace('from course_orders_web import install as _install_course_orders\n_install_course_orders(app, get_db)\n\n','')
     import re
-    assert set(re.findall(r'href="([^"]+)"',navigation))<=set(re.findall(r'href="([^"]+)"',new_navigation))
+    existing_links={link for link in re.findall(r'href="([^"]+)"',navigation) if 'course_orders.' not in link}
+    assert existing_links<=set(re.findall(r'href="([^"]+)"',new_navigation))
     version=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     backup=root/'ops'/'course-orders-rollback'/version;backup.mkdir(parents=True,exist_ok=False)
     sources={application:updated,base:new_navigation,

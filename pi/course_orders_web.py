@@ -33,7 +33,7 @@ def install(app, get_db, transport=None):
             raise ValueError('The order service did not acknowledge this salon.')
         return data
 
-    @bp.route('/course-orders',methods=['GET'])
+    @bp.route('/course-orders',methods=['GET'],defaults={'awaiting':False})
     @bp.route('/awaiting-payments',methods=['GET'],defaults={'awaiting':True})
     def index(awaiting=False):
         status='awaiting' if awaiting else request.args.get('status','all')

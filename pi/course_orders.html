@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="grid">
 <div class="panel"><h1>{{ 'Awaiting Payments' if order_status == 'awaiting' else 'Course Orders' }}</h1>
 <p class="muted">Customer app requests and payments received at the salon. Confirm only after receiving cash or card payment.</p>
-<div class="row"><a href="{{ url_for('course_orders.index') }}">All course orders</a>
+<div class="row"><a href="{{ url_for('course_orders.index',awaiting=False) }}">All course orders</a>
 <a href="{{ url_for('course_orders.index',awaiting=True) }}">Awaiting Payments</a>
-<a href="{{ url_for('course_orders.index',status='paid') }}">Paid orders</a>
+<a href="{{ url_for('course_orders.index',awaiting=False,status='paid') }}">Paid orders</a>
 <a href="{{ request.path }}">Refresh</a></div></div>
 {% for message in get_flashed_messages(category_filter=['course-orders']) %}<div class="panel" role="status">{{ message }}</div>{% endfor %}
 {% if error %}<div class="panel alert warning" role="alert">{{ error }}</div>{% else %}
@@ -23,5 +24,5 @@
 <label><input name="received" type="checkbox" value="yes" required> I have received this payment</label>
 <button>Confirm payment received</button></form>{% endif %}</td></tr>
 {% else %}<tr><td colspan="6">{{ 'No orders awaiting payment.' if order_status == 'awaiting' else 'No course orders in this view.' }}</td></tr>{% endfor %}</tbody></table></div>
-</div>{% endif %}
+</div>{% endif %}</div>
 {% endblock %}

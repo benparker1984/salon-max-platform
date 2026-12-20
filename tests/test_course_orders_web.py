@@ -25,6 +25,12 @@ def test_local_order_form_requires_csrf_receipt_and_keeps_pin_out_of_response(tm
     app=application(tmp_path,transport);client=app.test_client()
     page=client.get('/awaiting-payments')
     assert page.status_code==200 and b'Awaiting Payments' in page.data and b'Existing back office controls' in page.data
+    assert b'href="/course-orders"' in page.data
+    assert b'href="/awaiting-payments"' in page.data
+    assert b'href="/course-orders?status=paid"' in page.data
+    client.get('/course-orders?status=paid')
+    assert calls[-1][0]=='/course-orders?status=paid'
+    calls.pop()
     assert page.headers['Cache-Control']=='no-store'
     path='/course-orders/'+'a'*48+'/confirm'
     assert client.post(path,data={'received':'yes'}).status_code==400
