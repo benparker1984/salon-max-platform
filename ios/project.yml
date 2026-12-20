@@ -8,12 +8,15 @@ targets:
     platform: iOS
     sources:
       - SalonMax.swift
+      - Assets.xcassets
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.salonmax.portal
         DEVELOPMENT_TEAM: 5VD2FMV94M
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Salon Max
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

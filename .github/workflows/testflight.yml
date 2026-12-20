@@ -1,0 +1,70 @@
+name: Upload iPhone app to TestFlight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: salonmax-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install project generator
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodebuild -version
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Archive iPhone app
+        run: |
+          xcodebuild -project ios/SalonMax.xcodeproj -scheme SalonMax \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SalonMax.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO archive
+      - name: Sign and upload to App Store Connect
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$ASC_PRIVATE_KEY" && test -n "$ASC_KEY_ID" && test -n "$ASC_ISSUER_ID"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/salonmax-signing"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/salonmax-signing/AuthKey.p8"
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+          options = {
+              'method': 'app-store-connect',
+              'destination': 'upload',
+              'teamID': '5VD2FMV94M',
+              'signingStyle': 'automatic',
+              'manageAppVersionAndBuildNumber': False,
+              'uploadSymbols': True,
+          }
+          Path(os.environ['RUNNER_TEMP'], 'salonmax-signing', 'ExportOptions.plist').write_bytes(plistlib.dumps(options))
+          PY
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/SalonMax.xcarchive" \
+            -exportPath "$RUNNER_TEMP/SalonMaxExport" \
+            -exportOptionsPlist "$RUNNER_TEMP/salonmax-signing/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/salonmax-signing/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Remove temporary signing credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/salonmax-signing/AuthKey.p8"
