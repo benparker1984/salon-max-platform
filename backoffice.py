@@ -23,6 +23,7 @@ SECTIONS = {
     "customers": "Customers", "staff": "Staff", "pricing": "Pricing", "packages": "Packages",
     "course-orders": "Course Orders", "awaiting-payments": "Awaiting Payments",
     "store": "Store", "transactions": "Transactions", "tills": "Till Sessions", "reports": "Reports",
+    "support": "Till Support",
 }
 CATALOG = {
     "sunbeds": ("Bed name", "Maximum minutes"),
@@ -271,8 +272,8 @@ def workspace(slug, section):
         return redirect(url_for("backoffice.workspace", slug=slug, section=destination))
     from replication import enabled
     if account['role']=='owner':
-        import backoffice_relay
-        if backoffice_relay.configured(tenant):return backoffice_relay.entry(slug,section)
+        import cloud_office
+        return redirect(url_for('cloud_office.page',slug=slug,path=cloud_office.PATHS[section],**{k:v for k,v in request.args.items() if k not in {'slug','path'}}),303)
     if section in {"course-orders","awaiting-payments"}:
         if account['role']!='owner':abort(403)
         return redirect(url_for('checkout.orders_page',tenant=tenant,status='awaiting' if section=='awaiting-payments' else 'all'),code=303)

@@ -67,12 +67,17 @@ def revision(tenant):
 
 
 def entry(slug,section):
-    return redirect(url_for('backoffice_relay.open_page',slug=slug,path=SECTIONS[section]),code=303)
+    return redirect(url_for('cloud_office.page',slug=slug,path=SECTIONS[section]),code=303)
 
 
 @bp.route('/<slug>/office/',defaults={'path':''},methods=['GET','POST'])
 @bp.route('/<slug>/office/<path:path>',methods=['GET','POST'])
 def open_page(slug,path):
+    # Existing bookmarks now open the independent cloud UI. The old relay no
+    # longer determines availability of normal owner controls.
+    return redirect(url_for('cloud_office.page',slug=slug,path=path,**{k:v for k,v in request.args.items() if k not in {'slug','path'}}),307 if request.method=='POST' else 303)
+
+def legacy_live_page(slug,path):
     tenant,salon,account=owner(slug)
     target='/'+path
     if request.query_string:target+='?'+request.query_string.decode('ascii')

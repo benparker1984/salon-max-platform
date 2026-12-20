@@ -1,0 +1,24 @@
+{% extends "independent/base.html" %}
+{% block content %}
+<section class="panel"><h1>Till Support</h1><p>Owner access only. These tools use a separate maintenance connection, so a stopped back-office application can still be recovered.</p>
+<p>If a Pi has no power or internet connection, someone at the salon must restore it. Your cloud back office remains available.</p>
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}</section>
+{% for device in devices %}<section class="panel stack">
+<h2>{{ device.site_name }} · {{ device.terminal_name }}</h2>
+<p><span class="tag {{ 'danger' if not device.online else '' }}">{{ 'Connected' if device.online else 'Offline' }}</span> Last maintenance contact: {{ device.maintenance_seen or 'Not reported yet' }}</p>
+<table><tbody>{% for key,label in [('native_state','Till application'),('backoffice_state','Local back office'),('database_check','Database check'),('disk_free_mb','Free disk space (MB)'),('version','Installed release'),('previous','Previous release'),('sync_last_success','Last successful settings sync'),('sync_error','Sync issue')] %}
+<tr><th>{{ label }}</th><td>{{ device.health.get(key,'Not reported') or 'None reported' }}</td></tr>{% endfor %}</tbody></table>
+<p>Restarts wait for a fresh, safe idle state. No restart interrupts a bed or queue. Commands expire after 15 minutes and are never automatically replayed after an uncertain outcome.</p>
+<form method="post" action="{{ url_for('cloud_office.page',slug=cloud_office.slug,path='support/action') }}" class="stack">
+<input type="hidden" name="device" value="{{ device.terminal_id }}">
+<label>Action <select name="action"><option value="diagnostics">Refresh diagnostics</option>
+<option value="restart_backoffice" {% if not device.online %}disabled{% endif %}>Restart local back office</option>
+<option value="restart_till" {% if not device.online %}disabled{% endif %}>Restart till when safely signed out and idle</option>
+<option value="check_updates" {% if not device.online %}disabled{% endif %}>Check approved update</option>
+<option value="rollback" {% if not device.health.get('previous') %}disabled{% endif %}>Request previous approved release when idle</option></select></label>
+<label><input type="checkbox" name="confirm" value="yes" required> I confirm this maintenance request for this till.</label><button>Request action</button></form>
+</section>{% endfor %}
+<section class="panel"><h2>Maintenance and queued till actions</h2><table><thead><tr><th>Requested</th><th>Action</th><th>Status</th><th>Result</th></tr></thead><tbody>
+{% for command in commands %}<tr><td>{{ command.created_at }}</td><td>{{ command.action.replace('_',' ')|title }}</td><td>{{ command.state|title }}</td><td>{{ command.result or 'Waiting for the till' }}</td></tr>{% else %}<tr><td colspan="4">No requests yet.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

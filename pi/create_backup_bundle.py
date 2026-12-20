@@ -97,6 +97,8 @@ def create_bundle(home):
             for relative in ('.salonmax_systemd_env', '.salonmax_env', 'app.py', 'schema.sql',
                              'profile_sync.py', 'course_sync.py', 'privacy_sync.py','privacy_redaction.py','privacy_web.py','course_orders_web.py',
                              'backoffice_relay_worker.py','backoffice_relay_protocol.py','unified_backoffice_web.py','shared_images.py',
+                             'maintenance_agent.py','maintenance_restart.py',
+                             'static/customer-live.js','static/backoffice-controls.js',
                              'requirements.txt', 'requirements-native.txt'):
                 source = root / relative
                 if source.is_file() and not source.is_symlink():

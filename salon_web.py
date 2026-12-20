@@ -473,6 +473,12 @@ def activate(tenant, token):
 @bp.get("/v1/customers/online-status")
 def customer_online_status():
     tenant = g.device_terminal["business_account_public_id"]
+    response = jsonify(tenant=tenant, statuses=online_statuses(tenant))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def online_statuses(tenant):
     rows = p.platform_query_all("""
         select c.customer_number,c.email,
             case when c.status='archived' then 'Archived'
@@ -490,9 +496,7 @@ def customer_online_status():
         statuses[number] = ({"status": "Check customer number", "can_invite": False} if number in statuses else
                             {"status": row["status"], "can_invite": bool(row["email"] and row["status"] in
                                                                          {"No online account", "Awaiting setup"})})
-    response = jsonify(tenant=tenant, statuses=statuses)
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    return statuses
 
 
 @bp.route("/salon/<tenant>/customer-invite/<number>", methods=["GET", "POST"])

@@ -19,9 +19,9 @@ for (const dirty of [false, true]) test(`relay refresh preserves drafts=${dirty}
     {ok:true,status:200,redirected:false,headers:new Map([['X-SalonMax-Office-Response','1']]),text:async()=>'<html>updated</html>'}
   ];
   const requests=[];
-  const context={URL,AbortController,setTimeout,clearTimeout,
+  const context={URL,AbortController,setTimeout,clearTimeout,CustomEvent:class{},
     location:{href:'https://example.test/office/customers',origin:'https://example.test',assign:()=>navigations++,reload:()=>navigations++},
-    document:{hidden:false,activeElement:{},querySelector:()=>main,importNode:x=>x,addEventListener:()=>{}},
+    document:{hidden:false,activeElement:{},querySelector:()=>main,importNode:x=>x,addEventListener:()=>{},dispatchEvent:()=>{}},
     DOMParser:class{parseFromString(){return next;}},addEventListener:()=>{},
     setInterval:fn=>{refresh=fn;},fetch:async url=>{requests.push(url);return responses.shift();}};
   vm.runInNewContext(source,context);

@@ -1,0 +1,49 @@
+{% extends "independent/base.html" %}
+{% block content %}
+<div class="grid" style="grid-template-columns: 2fr 1fr;">
+    <div class="panel">
+        <h1>Package Products</h1>
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Code</th>
+                    <th>Minutes</th>
+                    <th>Price</th>
+                    <th>Validity (days)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in package_rows %}
+                <tr>
+                    <td>{{ row.name }} <details><summary>Edit course</summary>
+                    <form method="post" action="{{ url_for('cloud_office.page',slug=cloud_office.slug,path='packages/'~row.id~'/update') }}" class="stack">
+                    <label>Name <input name="name" value="{{ row.name }}" required></label><label>Code <input name="code" value="{{ row.code }}" readonly></label>
+                    <label>Minutes <input type="number" name="minutes_included" value="{{ row.minutes_included }}" min="1" required></label>
+                    <label>Price <input type="number" name="price" step="0.01" min="0.01" value="{{ row.price }}" required></label>
+                    <label>Validity days <input type="number" name="validity_days" value="{{ row.validity_days }}" min="1" required></label>
+                    <label>Status <select name="is_active"><option value="1" {% if row.is_active %}selected{% endif %}>Active</option><option value="0" {% if not row.is_active %}selected{% endif %}>Archived</option></select></label>
+                    <button>Save course</button></form></details></td>
+                    <td>{{ row.code }}</td>
+                    <td>{{ row.minutes_included }}</td>
+                    <td>GBP {{ "%.2f"|format(row.price) }}</td>
+                    <td>{{ row.validity_days }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="panel">
+        <h2>Create Package</h2>
+        <form method="post" action="{{ url_for('create_package') }}" class="stack">
+            <input type="text" name="name" placeholder="Package name" required>
+            <input type="text" name="code" placeholder="Code" required>
+            <input type="number" name="minutes_included" min="1" placeholder="Minutes included" required>
+            <input type="number" name="price" step="0.01" min="0" placeholder="Price" required>
+            <input type="number" name="validity_days" min="1" placeholder="Validity days" required>
+            <button type="submit">Create Package</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

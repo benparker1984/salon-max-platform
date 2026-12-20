@@ -326,7 +326,7 @@ def webhook():
     return "", 204
 
 
-def credit_order(db, order, payment_audit=None):
+def credit_order(db, order, payment_audit=None, *, commit=True):
     tenant, customer, order_id = order["tenant"], order["customer_id"], order["order_id"]
     if postgres():
         db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (tenant,))
@@ -355,7 +355,7 @@ def credit_order(db, order, payment_audit=None):
             update cloud_customer_minute_summary set minutes_available=?, updated_at=?
             where business_account_public_id=? and customer_public_id=?
         """, (after, now, tenant, customer))
-    db.commit()
+    if commit:db.commit()
 
 
 def order_rows(tenant, status="all"):

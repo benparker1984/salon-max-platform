@@ -90,6 +90,11 @@ def filter_incoming(db,tenant,payload):
 def remove_online_data(db,tenant,customer_id):
     if db.execute("select * from pragma_table_info('backoffice_relay_jobs')").fetchone():
         db.execute('delete from backoffice_relay_jobs where tenant=?',(tenant,))
+    if db.execute("select * from pragma_table_info('cloud_office_operations')").fetchone():
+        for record in db.execute('select operation_id,details from cloud_office_operations where tenant=?',(tenant,)).fetchall():
+            details=json.loads(record['details'])
+            for field in ('reason','cash_up_notes'):details.pop(field,None)
+            db.execute('update cloud_office_operations set details=? where tenant=? and operation_id=?',(json.dumps(details),tenant,record['operation_id']))
     ids=db.execute("select account_id,login from web_accounts where tenant=? and customer_id=? and role='customer'",(tenant,customer_id)).fetchall()
     for item in ids:
         from salon_web import digest

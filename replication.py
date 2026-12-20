@@ -385,7 +385,7 @@ def editor(tenant):
         from backoffice import office_url
         target={'business_settings':'settings','sunbeds':'sunbeds','staff_users':'staff',
                 'package_products':'packages','retail_products':'store','pricing_rules':'pricing'}.get(kind)
-        if target and request.args.get('appearance')!='1' and office_url(tenant) and backoffice_relay.configured(tenant):
+        if target and request.args.get('appearance')!='1' and office_url(tenant):
             return backoffice_relay.entry(office_url(tenant).strip('/'),target)
     if request.method == "POST":
         web.verify_csrf()

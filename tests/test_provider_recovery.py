@@ -36,7 +36,7 @@ def tenant(platform):
         p.platform_execute('delete from customer_erasure_acks where request_id in (select request_id from customer_erasures where tenant=?)',(business,))
         p.platform_execute('delete from customer_erasures where tenant=?',(business,))
         p.platform_execute('delete from salon_privacy_settings where tenant=?',(business,))
-        for table in ['shared_records','shared_receipts','shared_enrolment','cloud_redemptions','shared_assets','backoffice_relay_jobs','backoffice_relay_devices']:
+        for table in ['shared_records','shared_receipts','shared_enrolment','cloud_redemptions','shared_assets','backoffice_relay_jobs','backoffice_relay_devices','cloud_office_ids','cloud_office_operations','remote_till_health','remote_till_commands','remote_cash_sessions']:
             p.platform_execute(f'delete from {table} where tenant=?',(business,))
         for table in ['cloud_customer_balance_ledger','cloud_customer_minute_ledger','cloud_customer_balance_summary','cloud_customer_minute_summary','cloud_customers','cloud_support_notes','cloud_sync_events','cloud_device_licences','cloud_terminal_registry','cloud_business_sites','platform_media']:
             p.platform_execute(f'delete from {table} where business_account_public_id=?',(business,))
@@ -657,7 +657,7 @@ def test_onboarding_provisions_hosted_backoffice(platform, monkeypatch):
     assert browser.post(address + "/sign-in", data={
         "csrf": csrf, "email": email, "role": "owner", "password": "First valid password"
     }).status_code == 303
-    assert browser.get(address).status_code == 200
+    assert browser.get(address, follow_redirects=True).status_code == 200
     assert browser.get(f"/salon/{tenant}/").location == address
     for section in ("access", "offers", "marketing"):
         management_page = browser.get(f"/salon/{tenant}/{section}")
@@ -665,7 +665,7 @@ def test_onboarding_provisions_hosted_backoffice(platform, monkeypatch):
         assert b"/static/backoffice.css" in management_page.data
         assert b'aria-label="Back office"' in management_page.data
     for section in ("settings", "sunbeds", "customers", "pricing", "store", "transactions", "tills", "reports"):
-        assert browser.get(f"{address}/{section}").status_code == 200, section
+        assert browser.get(f"{address}/{section}", follow_redirects=True).status_code == 200, section
     assert browser.get(other_address + "/customers").status_code == 302
     assert browser.post(other_address + "/settings", data={"phone": "unauthorised"}).status_code == 403
 
@@ -680,18 +680,18 @@ def test_onboarding_provisions_hosted_backoffice(platform, monkeypatch):
     assert browser.post(other_address + "/sign-in", data={
         "csrf": csrf, "email": email, "role": "owner", "password": "Other salon password",
     }).status_code == 303
-    assert browser.get(other_address).status_code == 200
-    assert browser.get(address).status_code == 200
+    assert browser.get(other_address, follow_redirects=True).status_code == 200
+    assert browser.get(address, follow_redirects=True).status_code == 200
     assert browser.get("/platform").status_code == 302
     with browser.session_transaction() as state:
         state["platform_admin_authenticated"] = True
     assert browser.post(other_address + "/sign-out", data={"csrf": csrf}).status_code == 303
     assert browser.get(other_address).location == other_address + "/sign-in"
-    assert browser.get(address).status_code == 200
+    assert browser.get(address, follow_redirects=True).status_code == 200
     assert browser.get("/platform").status_code == 200
     assert browser.get("/platform-logout").status_code == 302
     assert browser.get("/platform").status_code == 302
-    assert browser.get(address).status_code == 200
+    assert browser.get(address, follow_redirects=True).status_code == 200
 
     reset_path = address + "/forgot-password"
     resetter = app.test_client()
@@ -768,11 +768,12 @@ def test_pi_backoffice_links_stay_with_paired_terminal(platform, tenant):
                                   "origin": "https://example.invalid:5001"}).status_code == 400
     assert admin.post(path, data={"csrf": csrf, "terminal_id": terminal,
                                   "origin": origin}).status_code == 303
-    result = browser.get(f"/{slug}")
+    result = browser.get(f"/{slug}",follow_redirects=True)
     assert result.status_code == 200
-    assert result.data.count(f'href="{origin}/"'.encode()) == 1
-    assert b'<nav' not in result.data
-    assert browser.get(f"/{slug}/store").location == f"/{slug}"
+    assert b'Cloud back office' in result.data
+    assert b'<nav' in result.data
+    assert origin.encode() not in result.data
+    assert browser.get(f"/{slug}/store").location == f"/{slug}/cloud/store"
     payload = sale(terminal, event_id="backoffice-sale")
     payload["events"][0]["payload"].update(transaction_number="TX-VERIFY", total_amount="12.50")
     assert app.test_client().post("/v1/sync/events/push", json=payload, headers=device_headers).status_code == 200
@@ -780,10 +781,10 @@ def test_pi_backoffice_links_stay_with_paired_terminal(platform, tenant):
         p.platform_execute("update cloud_terminal_registry set management_status='suspended' where terminal_device_public_id=?",
                            (terminal,))
     assert f"{origin}/".encode() not in browser.get(f"/{slug}").data
-    transactions = browser.get(f"/{slug}/transactions").data
+    transactions = browser.get(f"/{slug}/transactions",follow_redirects=True).data
     assert b"TX-VERIFY" in transactions and b"GBP 12.50" in transactions
-    assert b"Verification" in browser.get(f"/{slug}/customers?q=verification").data
-    assert b"No records yet." in browser.get(f"/{slug}/customers?q=not-a-customer").data
+    assert b"Verification" in browser.get(f"/{slug}/cloud/customers?q=verification").data
+    assert b"No records yet." in browser.get(f"/{slug}/cloud/customers?q=not-a-customer").data
 
 
 def test_customer_claim_and_tanning_history(platform, tenant, monkeypatch):
@@ -1115,70 +1116,43 @@ def test_hosted_course_orders_navigation_and_empty_awaiting_view(platform,tenant
     assert app.test_client().post(f'/salon/{business}/course-orders',data={}).status_code==403
 
 
-def test_relay_serves_original_pi_controls_with_isolated_sessions_and_csrf(platform,tenant):
-    import base64,json
+def test_old_relay_bookmarks_use_independent_cloud_without_queued_pi_requests(platform,tenant):
     import backoffice
-    app,p=platform;business,_,device_id,headers=tenant
-    account=uuid.uuid4().hex
-    with app.app_context():
-        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'relay-owner','owner')",(account,business))
-        slug=backoffice.setup(business,'Relay test')
-    browser=app.test_client();device=app.test_client()
-    with browser.session_transaction() as state:
-        state['salon_team_sessions']={business:[account,'']};state['salon_csrf']='relay-csrf'
-    assert device.get('/v1/backoffice/relay').status_code==403
-    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
-    response=browser.get('/'+slug+'/settings')
-    assert response.location.endswith('/office/business-settings')
-    response=browser.get(response.location)
-    result_url=response.location
-    assert '/office-result/' in result_url
-    assert b'Opening your salon' in browser.get(result_url).data
-    assert app.test_client().get(result_url).status_code==403
-    job=device.get('/v1/backoffice/relay',headers=headers).json
-    assert job['job']['path']=='/business-settings'
-    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
-    wrong=device.post('/v1/backoffice/relay',headers=headers,json={'job_id':job['job']['job_id'],'claim':'wrong','response':{}})
-    assert wrong.status_code==404
-    original='<html><nav><a href="/reports">Reports</a><a href="/staff">Staff</a></nav><img src="/static/uploads/bed.png"><form method="post" action="/business-settings/update"><input name="business_name"></form></html>'
-    assert device.post('/v1/backoffice/relay',headers=headers,json={'job_id':job['job']['job_id'],'claim':job['claim'],
-        'response':{'status':200,'content_type':'text/html; charset=utf-8','body':base64.b64encode(original.encode()).decode()}}).status_code==200
-    response=browser.get(result_url)
-    assert response.status_code==200 and response.headers['Cache-Control']=='no-store, private'
-    assert ('/'+slug+'/office/reports').encode() in response.data
-    assert ('/'+slug+'/office/static/uploads/bed.png').encode() in response.data
-    assert b'name="_office_csrf" value="relay-csrf"' in response.data
-    assert browser.get(result_url).status_code==410
-    path='/'+slug+'/office/business-settings/update'
-    assert browser.post(path,data={'business_name':'No token'}).status_code==400
-    response=browser.post(path,data={'_office_csrf':'relay-csrf','business_name':'Preserved post body'})
-    job=device.get('/v1/backoffice/relay',headers=headers).json
-    assert b'business_name=Preserved+post+body' in base64.b64decode(job['job']['body'])
-    assert job['job']['method']=='POST'
-    # An unacknowledged request is never automatically executed a second time.
-    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
-    with app.app_context():
-        p.platform_execute('update web_accounts set disabled=1 where account_id=?',(account,))
-    assert browser.get(response.location).status_code==403
-
-
-def test_relay_rejects_platform_paths_and_revoked_jobs_and_omits_backup_bodies(platform,tenant):
-    import backoffice,json
     app,p=platform;business,_,_,headers=tenant;account=uuid.uuid4().hex
     with app.app_context():
-        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'relay-owner-2','owner')",(account,business))
-        slug=backoffice.setup(business,'Relay boundaries')
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'cloud-migration-owner','owner')",(account,business))
+        slug=backoffice.setup(business,'Independent migration')
     browser=app.test_client();device=app.test_client()
     with browser.session_transaction() as state:state['salon_team_sessions']={business:[account,'']}
-    device.get('/v1/backoffice/relay',headers=headers)
-    for path in ['platform','v1/devices/pair','gpio-test','%252e%252e/platform']:
-        assert browser.get('/'+slug+'/office/'+path).status_code==404
-    response=browser.get('/'+slug+'/office/customers')
-    snapshot=owner_client(app).get('/platform/backups/database.json').json
-    transient=[t for t in snapshot['tables'] if t['name']=='backoffice_relay_jobs'][0]
-    assert transient['row_count']==0 and transient['rows']==[]
-    with app.app_context():p.platform_execute('update web_accounts set disabled=1 where account_id=?',(account,))
+    assert device.get('/v1/backoffice/relay').status_code==403
     assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
+    destination=browser.get('/'+slug+'/settings').location
+    assert destination.endswith('/cloud/business-settings')
+    response=browser.get('/'+slug+'/office/business-settings',follow_redirects=True)
+    assert response.status_code==200 and b'Cloud back office' in response.data
+    assert b'name="_office_csrf"' in response.data
+    assert app.test_client().get(destination).status_code==303
+    assert browser.post(destination+'/update',data={'business_name':'No token'}).status_code==400
+    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
+    with app.app_context():p.platform_execute('update web_accounts set disabled=1 where account_id=?',(account,))
+    assert browser.get(destination).status_code==303
+
+
+def test_cloud_rejects_platform_paths_and_does_not_back_up_pending_remote_actions(platform,tenant):
+    import backoffice
+    app,p=platform;business,_,_,headers=tenant;account=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'cloud-boundary-owner','owner')",(account,business))
+        slug=backoffice.setup(business,'Independent boundaries')
+    browser=app.test_client()
+    with browser.session_transaction() as state:state['salon_team_sessions']={business:[account,'']}
+    for path in ['platform','v1/devices/pair','gpio-test','%252e%252e/platform']:
+        assert browser.get('/'+slug+'/cloud/'+path).status_code==404
+    assert browser.get('/'+slug+'/cloud/customers').status_code==200
+    snapshot=owner_client(app).get('/platform/backups/database.json').json
+    for name in ('backoffice_relay_jobs','remote_till_commands'):
+        transient=next(t for t in snapshot['tables'] if t['name']==name)
+        assert transient['row_count']==0 and transient['rows']==[]
 
 
 def test_shared_settings_has_no_duplicate_global_settings_row(platform,tenant):
@@ -1190,10 +1164,10 @@ def test_shared_settings_has_no_duplicate_global_settings_row(platform,tenant):
         p.platform_execute('insert into shared_enrolment values (?,?,1)',(business,'fixture'))
     browser=app.test_client()
     with browser.session_transaction() as state:state['salon_team_sessions']={business:[account,'']}
-    response=browser.get(f'/salon/{business}/shared-settings?kind=business_settings')
+    response=browser.get(f'/salon/{business}/shared-settings?kind=business_settings',follow_redirects=True)
     assert response.status_code==200
     assert b'Staff Users</a>' not in response.data and b'Package Products</a>' not in response.data
-    assert b'Manage sites' in response.data and b'Manage bed devices' in response.data
+    assert b'>Sites</a>' in response.data and b'>Bed Devices</a>' in response.data
 
 def test_customer_invite_requires_staff_and_updates_status(platform, tenant, monkeypatch):
     app, p = platform

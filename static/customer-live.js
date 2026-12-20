@@ -60,6 +60,7 @@
           return;
         }
         region.replaceWith(document.importNode(fresh, true));
+        document.dispatchEvent(new CustomEvent('salonmax:region-updated', {detail: {region: region.dataset.liveRegion}}));
       });
       status.textContent = editing ? 'Your unsaved details have been kept.' : '';
     } catch {

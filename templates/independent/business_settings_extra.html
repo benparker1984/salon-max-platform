@@ -1,0 +1,9 @@
+<input type="hidden" name="unified_csrf" value="{{ unified_settings_csrf }}">
+<section class="panel stack" style="box-shadow:none;border:1px solid var(--line)">
+<h2>Till appearance</h2><p class="muted">Applies across this salon's connected tills.</p>
+<div class="row">{% for field,label in [('till_primary_color','Primary colour'),('till_button_color','Button colour'),('till_background_color','Background colour'),('till_text_color','Text colour')] %}
+<label style="flex:1"><div class="muted">{{ label }}</div><input type="color" name="{{ field }}" value="{{ settings[field] }}" style="width:100%"></label>{% endfor %}</div>
+<label><div class="muted">Theme preset</div><input name="till_theme_preset" value="{{ settings.till_theme_preset }}" maxlength="64" pattern="[A-Za-z0-9_-]+"></label>
+<label><div class="muted">Salon logo (PNG, JPEG or WebP, up to 2 MB)</div><input type="file" name="salon_logo" accept="image/png,image/jpeg,image/webp"></label>
+{% if settings.till_logo_path %}<img src="{{ settings.till_logo_path }}" alt="Current salon logo" style="max-width:180px;max-height:140px"><label><input type="checkbox" name="clear_salon_logo" value="1"> Remove salon logo</label>{% endif %}
+</section>

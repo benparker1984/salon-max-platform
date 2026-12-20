@@ -1,0 +1,44 @@
+{% extends "independent/base.html" %}
+{% block content %}
+{% macro fields(row=none) %}
+<label>Name <input name="name" value="{{ row.name if row else '' }}" maxlength="100" required></label>
+<label>{{ 'New PIN (leave blank to keep current PIN)' if row else 'Till PIN' }}
+<input type="password" name="pin_code" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" autocomplete="new-password" {% if not row %}required{% endif %}></label>
+<label>Role <select name="role">
+{% for role in staff_roles %}<option value="{{ role }}" {% if row and row.role == role %}selected{% endif %}>{{ role|title }}</option>{% endfor %}
+</select></label>
+{% endmacro %}
+<div class="grid" style="grid-template-columns: 2fr 1fr;">
+    <div class="panel">
+        <h1>Staff</h1>
+        {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+        {% for row in staff_rows %}
+        <details style="margin: 12px 0;">
+            <summary>{{ row.name }} &middot; {{ row.role|title }} &middot; {{ 'Active' if row.is_active else 'Archived' }}</summary>
+            <form method="post" action="{{ url_for('save_staff', staff_id=row.id) }}" class="stack">
+                <input type="hidden" name="staff_token" value="{{ staff_token }}">
+                {{ fields(row) }}
+                <button name="action" value="save">Save changes</button>
+            </form>
+            <form method="post" action="{{ url_for('save_staff', staff_id=row.id) }}" class="row">
+                <input type="hidden" name="staff_token" value="{{ staff_token }}">
+                {% if row.is_active %}
+                <button name="action" value="archive">Archive staff member</button>
+                {% else %}
+                <button name="action" value="restore">Restore staff member</button>
+                <button name="action" value="delete" onclick="return confirm('Delete this staff member’s personal details? An anonymous archived reference remains for financial history.')">Delete personal staff details</button>
+                {% endif %}
+            </form>
+        </details>
+        {% else %}<p>No staff members.</p>{% endfor %}
+    </div>
+    <div class="panel">
+        <h2>Add Staff Member</h2>
+        <form method="post" action="{{ url_for('save_staff') }}" class="stack">
+            <input type="hidden" name="staff_token" value="{{ staff_token }}">
+            {{ fields() }}
+            <button name="action" value="save">Create Staff Profile</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

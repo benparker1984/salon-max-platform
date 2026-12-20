@@ -49,7 +49,7 @@ def snapshot():
                 order by a.attnum''', (schema, name)).fetchall()
             # Relay jobs are transient browser requests/responses, not recovery data.
             # Never retain customer HTML, submitted PINs or upload bodies in backups.
-            data = [] if name in {'backoffice_relay_jobs','backoffice_relay_devices'} else db.execute(sql.SQL('select * from {}.{}').format(
+            data = [] if name in {'backoffice_relay_jobs','backoffice_relay_devices','remote_till_commands'} else db.execute(sql.SQL('select * from {}.{}').format(
                 sql.Identifier(schema), sql.Identifier(name))).fetchall()
             tables.append({'schema': schema, 'name': name, 'columns': columns,
                            'row_count': len(data), 'rows': encode(data)})
