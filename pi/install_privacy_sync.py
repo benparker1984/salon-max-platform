@@ -5,7 +5,37 @@ import shutil
 import subprocess
 import sqlite3
 import re
+import signal
+import time
+import getpass
 from pathlib import Path
+
+
+def restart_backoffice(application):
+    unit='salonmax-backoffice.service'
+    def properties():
+        raw=subprocess.check_output(['systemctl','show',unit,'-p','User','-p','MainPID','-p','Restart'],text=True)
+        return dict(line.split('=',1) for line in raw.splitlines() if '=' in line)
+    state=properties();pid=int(state.get('MainPID','0'))
+    if state.get('User')!=getpass.getuser() or state.get('Restart')!='always' or pid<=0:
+        raise RuntimeError('An administrator must reload the back-office service; automatic owned-process restart is not safe here.')
+    process=Path('/proc')/str(pid)
+    arguments=process.joinpath('cmdline').read_bytes().split(b'\0')
+    expected=str(application).encode()
+    if (process.stat().st_uid!=os.getuid() or not (expected in arguments or
+            (application.name.encode() in arguments and process.joinpath('cwd').resolve()==application.parent.resolve()))):
+        raise RuntimeError('The back-office process identity changed; refusing to signal it.')
+    # This service is owned by the installing user and has Restart=always.
+    # Signal only that process; no sudo password or native-till restart is needed.
+    descriptor=os.pidfd_open(pid)
+    try:signal.pidfd_send_signal(descriptor,signal.SIGTERM)
+    finally:os.close(descriptor)
+    deadline=time.monotonic()+20
+    while time.monotonic()<deadline:
+        current=properties()
+        if int(current.get('MainPID','0')) not in (0,pid):return
+        time.sleep(0.5)
+    raise RuntimeError('Back office has not restarted; inspect its service before continuing.')
 
 
 def main():
@@ -15,6 +45,7 @@ def main():
                   'privacy_redaction.py':root/'privacy_redaction.py','privacy_journal.py':root/'ops/privacy_journal.py',
                   'create_backup_bundle.py':root/'ops/create_backup_bundle.py',
                   'privacy_web.py':root/'privacy_web.py',
+                  'replay_erasure_journal.py':root/'ops/replay_erasure_journal.py',
                   'customer-live.js':root/'static/customer-live.js'}
     for name in destinations:
         if name.endswith('.py'):compile((args.stage_root/name).read_bytes(),name,'exec')
@@ -50,7 +81,7 @@ def main():
         temporary=application.with_name(application.name+'.privacy-next');temporary.write_text(code);os.replace(temporary,application)
     finally:
         subprocess.run(['systemctl','--user','start','salonmax-profile-sync.timer'],check=True)
-    subprocess.run(['sudo','-n','systemctl','restart','salonmax-backoffice.service'],check=True)
+    restart_backoffice(application)
     print('Privacy workers installed; back office refreshed. Native till and hardware left running.')
 
 

@@ -6,8 +6,10 @@ reconciled with the restored cloud before trading resumes.
 import argparse
 import json
 import sqlite3
+import sys
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
 from privacy_sync import scrub,scrub_platform,columns
 
 

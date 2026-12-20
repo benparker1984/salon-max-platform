@@ -56,3 +56,17 @@ def test_cloud_outage_still_preserves_pi_but_is_not_reported_success(home, monke
     assert 'private details' not in json.dumps(manifest)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         assert archive.getinfo('databases/till_backoffice.db').file_size > 0
+
+
+def test_recovered_backoffice_can_import_its_privacy_dependency(home,monkeypatch):
+    import subprocess,sys
+    root=home/'Salon-Max'
+    (root/'app.py').write_text('import privacy_web\nBOOTED=privacy_web.ready\n')
+    (root/'privacy_web.py').write_text('ready=True\n')
+    monkeypatch.setattr(bundle,'cloud_snapshot',lambda root:(b'{"test":true}',2,b'{"format":"salonmax-erasure-journal","version":1,"erasures":[]}'))
+    data,manifest=bundle.create_bundle(home)
+    target=home/'dependency-recovery'
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for name in ('pi/Salon-Max/app.py','pi/Salon-Max/privacy_web.py'):archive.extract(name,target)
+    result=subprocess.run([sys.executable,'-I','-c','import sys;sys.path.insert(0,sys.argv[1]);import app;assert app.BOOTED',str(target/'pi/Salon-Max')],capture_output=True,text=True)
+    assert result.returncode==0,result.stderr

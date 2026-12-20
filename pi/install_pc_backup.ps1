@@ -2,18 +2,34 @@ param([string]$BackupRoot = (Join-Path $env:USERPROFILE 'SalonMaxBackups'))
 $ErrorActionPreference = 'Stop'
 [IO.Directory]::CreateDirectory($BackupRoot) | Out-Null
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-$acl = [Security.AccessControl.DirectorySecurity]::new()
+$allowed = @($identity.User.Value, 'S-1-5-18', 'S-1-5-32-544')
+$acl = Get-Acl -LiteralPath $BackupRoot
+$rules = $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])
+$safe = $acl.AreAccessRulesProtected -and -not @($rules | Where-Object {
+    $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed
+}).Count
+foreach($sid in $allowed){
+    if(-not @($rules | Where-Object { $_.IdentityReference.Value -eq $sid -and $_.AccessControlType -eq 'Allow' -and
+        ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl }).Count){$safe=$false}
+}
+if(-not $safe){
+# Modify access rules only; a fresh security descriptor can unnecessarily request
+# the audit/SACL privilege when an ordinary user updates an existing installation.
 $acl.SetAccessRuleProtection($true, $false)
-foreach ($sid in @($identity.User.Value, 'S-1-5-18', 'S-1-5-32-544')) {
+foreach($rule in $acl.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier])){$acl.RemoveAccessRuleSpecific($rule)}
+foreach ($sid in $allowed) {
     $rule = [Security.AccessControl.FileSystemAccessRule]::new(
         [Security.Principal.SecurityIdentifier]::new($sid), 'FullControl',
         'ContainerInherit,ObjectInherit', 'None', 'Allow')
     $acl.AddAccessRule($rule)
 }
 Set-Acl -LiteralPath $BackupRoot -AclObject $acl
+}
 $tools = Join-Path $BackupRoot 'tools'
 [IO.Directory]::CreateDirectory($tools) | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'pc_backup.ps1') -Destination (Join-Path $tools 'backup.ps1') -Force
+$privacyDoc=Join-Path (Split-Path $PSScriptRoot -Parent) 'PRIVACY.md'
+if(Test-Path -LiteralPath $privacyDoc){Copy-Item -LiteralPath $privacyDoc -Destination (Join-Path $BackupRoot 'PRIVACY.md') -Force}
 $worker = Join-Path $tools 'backup.ps1'
 $powershell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $worker + '" -BackupRoot "' + $BackupRoot + '"')

@@ -39,7 +39,13 @@ try {
     $bytes=[Text.UTF8Encoding]::new($false).GetBytes($packet)
     $stream=[IO.File]::Open($temporary,[IO.FileMode]::Create,[IO.FileAccess]::Write,[IO.FileShare]::None)
     try {$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
-    if(Test-Path -LiteralPath $journalPath){[IO.File]::Replace($temporary,$journalPath,$null)}else{[IO.File]::Move($temporary,$journalPath)}
+    if(Test-Path -LiteralPath $journalPath){
+        # Windows PowerShell 5 can coerce a null string argument to an invalid
+        # empty path. A named previous copy also preserves one rollback journal.
+        $previousPath=$journalPath+'.previous'
+        if(Test-Path -LiteralPath $previousPath){Remove-Item -LiteralPath $previousPath}
+        [IO.File]::Replace($temporary,$journalPath,$previousPath)
+    }else{[IO.File]::Move($temporary,$journalPath)}
     Invoke-Journal 'ack' $packet | Out-Null
     @{state='ok';checked_at=[DateTime]::UtcNow.ToString('o');requests=@($entries.Values).Count} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $BackupRoot 'privacy-journal-status.json') -Encoding UTF8
     Write-Output 'Independent deletion journal saved and acknowledged.'
