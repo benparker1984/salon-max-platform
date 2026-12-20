@@ -13,8 +13,18 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: uk.co.salonmax.portal
+        DEVELOPMENT_TEAM: 5VD2FMV94M
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Salon Max
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+schemes:
+  SalonMax:
+    build:
+      targets:
+        SalonMax: all
+    run:
+      config: Debug
+    archive:
+      config: Release

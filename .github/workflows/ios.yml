@@ -1,0 +1,36 @@
+name: iPhone build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  simulator:
+    name: Compile iPhone simulator app
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install project generator
+        run: |
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodebuild -version
+          xcodegen --version
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build without signing credentials
+        run: |
+          xcodebuild -project ios/SalonMax.xcodeproj -scheme SalonMax \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/SalonMaxBuild" \
+            CODE_SIGNING_ALLOWED=NO build

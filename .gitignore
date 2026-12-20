@@ -3,3 +3,8 @@ __pycache__/
 *.db
 .env
 .venv/
+ios/*.xcodeproj/
+ios/build/
+*.p12
+*.mobileprovision
+AuthKey_*.p8
