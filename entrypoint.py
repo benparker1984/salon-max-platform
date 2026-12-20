@@ -109,7 +109,7 @@ def hosted_boundaries_and_device_auth():
     path = request.path
     if path.startswith('/commissioning') and not (session.get('platform_admin_authenticated') or session.get('salonmax_platform_authed')):
         return redirect(url_for('salonmax_platform_login', next=request.full_path.rstrip('?')))
-    if provider.APP_ROLE == 'cloud' and path != '/' and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
+    if provider.APP_ROLE == 'cloud' and path not in {'/', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
         abort(404)
     if path.startswith('/commissioning') and request.method == 'GET':
         bridge.to_commissioning(provider, commissioning)
@@ -160,7 +160,17 @@ app.view_functions['dashboard'] = lambda: redirect(url_for('salonmax_owner_conso
 def healthz():
     row = provider.platform_query_one('select count(*) as count from platform_recovery_runs')
     return jsonify(ok=True, product='salon-max-platform', database='postgres' if storage.postgres() else 'sqlite',
-                   release='salon-web-v26', recovery_applied=bool(row['count']))
+                   release='salon-web-v27', recovery_applied=bool(row['count']))
+
+
+@app.get('/.well-known/apple-app-site-association')
+def apple_app_site_association():
+    response = jsonify({'applinks': {'details': [{
+        'appIDs': ['5VD2FMV94M.uk.co.salonmax.portal'],
+        'components': [{'/': '/salon/*/customer-entry'}],
+    }]}})
+    response.headers['Cache-Control'] = 'public, max-age=3600'
+    return response
 
 
 @app.get('/platform/stats')

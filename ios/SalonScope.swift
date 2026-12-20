@@ -1,0 +1,35 @@
+import Foundation
+
+enum SalonScope {
+    static func validCode(_ code: String) -> Bool {
+        code.range(of: #"^[a-zA-Z0-9_-]{1,100}$"#, options: .regularExpression) == code.startIndex..<code.endIndex
+    }
+
+    static func trusted(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host == "www.salonmax.co.uk" &&
+            url.user == nil && url.password == nil && (url.port == nil || url.port == 443)
+    }
+
+    static func entryCode(_ url: URL) -> String? {
+        guard trusted(url), url.query == nil, url.fragment == nil else { return nil }
+        let parts = url.path.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 4, parts[0].isEmpty, parts[1] == "salon",
+              parts[3] == "customer-entry", validCode(String(parts[2])) else { return nil }
+        return String(parts[2])
+    }
+
+    static func allows(_ url: URL, tenant: String) -> Bool {
+        guard trusted(url), validCode(tenant) else { return false }
+        if ["/salon/privacy", "/salon/support"].contains(url.path) { return true }
+        let prefix = "/salon/" + tenant + "/"
+        guard url.path.hasPrefix(prefix) else { return false }
+        // Decode first, then reject traversal and encoded path separators.
+        guard !url.path.split(separator: "/", omittingEmptySubsequences: false)
+            .contains(where: { $0 == "." || $0 == ".." }),
+            !url.absoluteString.lowercased().contains("%2f"),
+            !url.absoluteString.lowercased().contains("%5c") else { return false }
+        let page = String(url.path.dropFirst(prefix.count))
+        return ["", "customer", "customer-entry", "buy", "logout", "preferences", "manifest.webmanifest"].contains(page) ||
+            page.hasPrefix("customer/") || page.hasPrefix("activate/")
+    }
+}

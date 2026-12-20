@@ -598,7 +598,10 @@ def test_customer_portals_keep_same_email_separate(platform, tenant):
         }).status_code == 303
         assert f"{balance} available".encode() in client.get(base).data
         other = second if business == first else first
-        assert client.get(f"/salon/{other}/").status_code == 403
+        assert client.get(f"/salon/{other}/").status_code == 404
+        assert client.get(f"/salon/{other}/customer").status_code == 404
+        # A browser must explicitly sign out before accessing a different salon.
+        assert client.post(base + 'logout', data={'csrf':csrf}).status_code == 303
 
 
 def test_onboarding_provisions_hosted_backoffice(platform, monkeypatch):

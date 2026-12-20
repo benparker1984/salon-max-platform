@@ -1,0 +1,27 @@
+import Foundation
+
+func url(_ value: String) -> URL { URL(string: value)! }
+let root = "https://www.salonmax.co.uk"
+assert(SalonScope.entryCode(url(root + "/salon/business_a/customer-entry")) == "business_a")
+for address in ["http://www.salonmax.co.uk/salon/business_a/customer-entry",
+                "https://salonmax.co.uk.evil.test/salon/business_a/customer-entry",
+                root + "/salon/business_a/customer-entry?next=business_b",
+                root + "/salon/business_a/customer-entry#other",
+                root + "/salon/business_a/customer-entry/extra",
+                root + "/salon/business_a/customer", root + "/salon/"] {
+    assert(SalonScope.entryCode(url(address)) == nil, address)
+}
+for path in ["", "customer", "customer/top-up", "customer/history", "customer/delete-account",
+             "customer/information/privacy", "preferences", "buy", "logout", "activate/token"] {
+    assert(SalonScope.allows(url(root + "/salon/business_a/" + path), tenant: "business_a"), path)
+}
+for path in ["/salon/business_b/customer", "/salon/business_ab/customer", "/salon/",
+             "/salon/business_a/login", "/salon/business_a/access", "/platform",
+             "/salon/business_a/../business_b/customer", "/salon/business_a/customer%2f..%2f..%2fbusiness_b",
+             "/salon/business_a/customer/%2E%2E/%2E%2E/business_b/customer"] {
+    assert(!SalonScope.allows(url(root + path), tenant: "business_a"), path)
+}
+assert(!SalonScope.allows(url("https://evil.test/salon/business_a/customer"), tenant: "business_a"))
+assert(!SalonScope.allows(url("https://user@www.salonmax.co.uk/salon/business_a/customer"), tenant: "business_a"))
+assert(!SalonScope.allows(url(root + "/salon/business_a/customer"), tenant: ""))
+print("Salon scope: QR parsing, tenant navigation and traversal checks passed")

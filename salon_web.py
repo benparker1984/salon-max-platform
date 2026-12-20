@@ -21,6 +21,64 @@ ROLES = TEAM | {"customer"}
 DUMMY_HASH = generate_password_hash(secrets.token_hex(16))
 
 
+@bp.before_app_request
+def customer_salon_boundary():
+    """A signed-in customer must not navigate into another business's portal.
+
+    This is an additional presentation boundary; every read/write still checks
+    tenant membership and derives the customer ID from the authenticated account.
+    Owner sessions remain separate so support staff can use their own back office.
+    """
+    tenant = (request.view_args or {}).get('tenant')
+    customer_route = (request.path.startswith('/salon/' + str(tenant) + '/customer/') or
+                      request.endpoint in {'salon.customer_login', 'salon.customer_entry'} or
+                      request.endpoint in {'salon.dashboard', 'salon.activate', 'salon.manifest',
+                                           'checkout.buy', 'marketing.preferences'})
+    if tenant and customer_route and session.get('salon_account'):
+        account = p.platform_query_one(
+            "select tenant from web_accounts where account_id=? and role='customer' and disabled=0",
+            (session['salon_account'],))
+        if account and account['tenant'] != tenant:
+            abort(404)
+
+
+def customer_entry_url(tenant):
+    # Fixed first-party origin: forwarded Host headers cannot poison printed QR codes.
+    return 'https://www.salonmax.co.uk' + url_for('salon.customer_entry', tenant=tenant)
+
+
+@bp.get('/salon/<tenant>/customer-entry')
+def customer_entry(tenant):
+    tenant_record(tenant)
+    return redirect(url_for('salon.customer_login', tenant=tenant), code=303)
+
+
+@bp.get('/salon/<tenant>/customer-qr')
+def customer_qr(tenant):
+    salon = tenant_record(tenant)
+    account = member(tenant, {'owner'})
+    return page(salon=salon, mode='customer-qr', team_account=account,
+                entry_url=customer_entry_url(tenant))
+
+
+@bp.get('/salon/<tenant>/customer-qr.svg')
+def customer_qr_image(tenant):
+    import io
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+    tenant_record(tenant)
+    member(tenant, {'owner'})
+    image = qrcode.make(customer_entry_url(tenant), image_factory=SvgPathImage, border=4)
+    output = io.BytesIO()
+    image.save(output)
+    response = make_response(output.getvalue())
+    response.headers.update({'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store, private',
+                             'X-Content-Type-Options': 'nosniff'})
+    if request.args.get('download') == '1':
+        response.headers['Content-Disposition'] = 'attachment; filename="salonmax-customer-qr.svg"'
+    return response
+
+
 def init_schema():
     db = p.get_platform_db()
     db.executescript("""

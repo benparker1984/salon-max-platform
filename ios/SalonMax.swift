@@ -9,7 +9,9 @@ struct SalonMaxApp: App {
 struct PortalView: View {
     @AppStorage("salonCode") private var salonCode = ""
     @State private var selection = ""
-    @State private var showingSalons = false
+    @State private var setupError = ""
+    @State private var bindingSalon = false
+    @State private var linkMessage = false
     @State private var loading = true
     @State private var failed = false
     @State private var canGoBack = false
@@ -20,8 +22,22 @@ struct PortalView: View {
     var body: some View {
         NavigationStack {
             ZStack {
+                if salonCode.isEmpty {
+                    Form {
+                        Section("Your salon") {
+                            Text("Scan your salon's QR code with the iPhone camera, or enter the code your salon gave you. Only your salon will appear here.")
+                            TextField("Salon code", text: $selection)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            Button(bindingSalon ? "Checking salon…" : "Open my salon") {
+                                Task { await bindSalon(selection.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                            }.disabled(!validSelection || bindingSalon)
+                            if !setupError.isEmpty { Text(setupError).foregroundStyle(.red) }
+                        }
+                    }
+                } else {
                 PortalWebView(url: portalURL, refresh: refresh, back: back,
                               loading: $loading, failed: $failed, canGoBack: $canGoBack)
+                    .id(salonCode)
                 if failed {
                     VStack(spacing: 16) {
                         Image(systemName: "wifi.exclamationmark").font(.largeTitle)
@@ -32,9 +48,10 @@ struct PortalView: View {
                     }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color(.systemBackground))
                 }
+                }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if loading { ProgressView("Connecting to your salon…").padding(8) }
+                if !salonCode.isEmpty && loading { ProgressView("Connecting to your salon…").padding(8) }
             }
             .navigationTitle("Salon Max")
             .overlay {
@@ -52,32 +69,45 @@ struct PortalView: View {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { refresh += 1 } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .disabled(loading)
-                    Button("Choose salon") { selection = salonCode; showingSalons = true }
                 }
             }
-            .sheet(isPresented: $showingSalons) {
-                NavigationStack {
-                    Form {
-                        Section("Your salon") {
-                            TextField("Salon code", text: $selection)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            Text("Ask your salon for its Salon Max code. Each salon has its own account.")
-                            Button("Open salon") {
-                                salonCode = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-                                showingSalons = false
-                            }.disabled(!validSelection)
-                        }
-                    }
-                    .navigationTitle("Choose salon")
-                    .toolbar { Button("Cancel") { showingSalons = false } }
-                }
+            .onOpenURL { url in
+                guard let code = SalonScope.entryCode(url) else { return }
+                Task { await bindSalon(code) }
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                guard let url = activity.webpageURL, let code = SalonScope.entryCode(url) else { return }
+                Task { await bindSalon(code) }
+            }
+            .alert("Your salon", isPresented: $linkMessage) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("This app is already linked to your salon. A code for another business cannot change your account or minutes.")
             }
         }
     }
 
     private var validSelection: Bool {
-        selection.trimmingCharacters(in: .whitespacesAndNewlines)
-            .range(of: #"^[a-zA-Z0-9_-]{1,100}$"#, options: .regularExpression) != nil
+        SalonScope.validCode(selection.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    @MainActor private func bindSalon(_ code: String) async {
+        guard SalonScope.validCode(code), !bindingSalon else { return }
+        if !salonCode.isEmpty {
+            if salonCode != code { linkMessage = true } else { refresh += 1 }
+            return
+        }
+        bindingSalon = true
+        defer { bindingSalon = false }
+        do {
+            let url = URL(string: "https://www.salonmax.co.uk/salon/\(code)/manifest.webmanifest")!
+            let (data, response) = try await URLSession.shared.data(for: URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15))
+            let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  response.url == url, manifest?["id"] as? String == "/salon/\(code)/" else {
+                setupError = "Salon not found. Check the code with your salon."; return
+            }
+            salonCode = code; setupError = ""
+        } catch { setupError = "Unable to check your salon. Check your connection and try again." }
     }
     private var portalURL: URL {
         let root = URL(string: "https://www.salonmax.co.uk/salon/")!
@@ -151,7 +181,8 @@ struct PortalWebView: UIViewRepresentable {
                   target.password == nil, target.port == nil || target.port == 443 else {
                 decisionHandler(.cancel); return
             }
-            if target.host == "www.salonmax.co.uk", target.path.hasPrefix("/salon/") {
+            let tenant = parent.url.path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
+            if SalonScope.allows(target, tenant: tenant) {
                 decisionHandler(.allow)
             } else if (target.host == "checkout.stripe.com" || (target.host == "ico.org.uk" && action.navigationType == .linkActivated)), action.targetFrame?.isMainFrame != false {
                 decisionHandler(.cancel)

@@ -5,6 +5,7 @@
     <section class="panel stack">
         <div>
             <h1>Business Settings</h1>
+{% if salon_tenant %}<p><a data-customer-qr href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/customer-qr">Customer app QR code</a></p>{% endif %}
             <p class="muted">Control customer-facing business details and the default timing values used by the till.</p>
         </div>
 

@@ -29,7 +29,14 @@
 <header><span>Salon Max</span><h1>{{ salon.business_name }}</h1></header>
 </div>
 {% endif %}
-{% if mode == 'choose' %}
+{% if mode == 'customer-qr' %}
+<h2>Customer app QR code</h2>
+<p>Customers scan this code to open {{ salon.business_name }} in Salon Max. They must sign in or create an account for this business. The code grants no access to customer records or minutes.</p>
+<img src="{{ url_for('salon.customer_qr_image',tenant=tenant) }}" alt="Customer app QR code for {{ salon.business_name }}" width="300" height="300" style="background:white;max-width:100%">
+<p><a href="{{ url_for('salon.customer_qr_image',tenant=tenant,download=1) }}">Download QR code</a></p>
+<label>Customer link<input readonly value="{{ entry_url }}"></label>
+<p>Salon code: <strong>{{ tenant }}</strong>. Print the downloaded image with your salon name. This link always opens this business; there is no salon directory.</p>
+{% elif mode == 'choose' %}
 <form method="get"><label>Salon code<input name="code" required maxlength="100"></label><button>Open salon</button></form>
 {% elif mode == 'course-owner-required' %}
 <h2>Course orders</h2>

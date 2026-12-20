@@ -30,6 +30,10 @@ jobs:
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
+      - name: Verify salon navigation isolation
+        run: |
+          swiftc ios/SalonScope.swift ios/tests/main.swift -o "$RUNNER_TEMP/salon-scope-tests"
+          "$RUNNER_TEMP/salon-scope-tests"
       - name: Build without signing credentials
         run: |
           xcodebuild -project ios/SalonMax.xcodeproj -scheme SalonMax \

@@ -12,6 +12,10 @@ from install_privacy_sync import restart_backoffice
 
 
 def patch_business(source):
+    if 'data-customer-qr' not in source:
+        marker='<h1>Business Settings</h1>'
+        if source.count(marker)!=1:raise ValueError('Inspect the business heading before patching')
+        source=source.replace(marker,marker+'\n<p><a data-customer-qr href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/customer-qr">Customer app QR code</a></p>',1)
     if 'business_settings_extra.html' not in source:
         marker='        </form>'
         if source.count(marker)!=1:raise ValueError('Inspect the business form before patching')
