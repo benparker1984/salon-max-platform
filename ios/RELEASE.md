@@ -34,6 +34,30 @@ cancellation, webhook retry and refund journeys have been verified.
 
 ## Build and TestFlight prerequisites
 
+### Windows-to-Mac build setup
+
+Apple Developer team: `5VD2FMV94M`. Bundle identifier: `uk.co.salonmax.portal`.
+The manual **iPhone build** GitHub Actions workflow generates the project and
+compiles an unsigned simulator app on a standard macOS runner. It does not upload
+to Apple or prove that distribution signing or physical-device behaviour works.
+Run it from Actions → iPhone build → Run workflow. No signing credentials are
+needed for this check, and no build artifacts are stored in GitHub.
+
+Next, verify the bundle identifier belongs to this team and create the Salon Max
+app record in App Store Connect. Distribution signing and upload require Apple
+credentials, a 1024px icon, and a signed archive; the team identifier is public
+configuration, not an authentication credential. Keep certificate private keys
+and App Store Connect API keys out of source control and chat. Store CI credentials
+as GitHub Actions secrets, and use an ephemeral runner keychain for signing.
+An App Store Connect team API key can authenticate headless Xcode provisioning
+and upload; an individual key cannot access Apple's provisioning API endpoints.
+
+Apple setup references:
+- https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api
+- https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds
+
+### Remaining release checks
+
 1. Verify each salon's legal contact and provider arrangements; enter the prepared
    privacy disclosures accurately in App Store Connect.
 2. Supply the final 1024px app icon, App Store name, description and support URLs.
