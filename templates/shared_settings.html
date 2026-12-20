@@ -4,10 +4,12 @@
 <link rel="stylesheet" href="{{ url_for('static',filename='backoffice.css') }}"></head>
 <body><main data-live-backoffice="true">
 <script src="{{ url_for('static',filename='customer-live.js') }}" defer></script>
-<header class="panel"><h1>{{ salon.business_name }}</h1><h2>Shared salon settings</h2>
+<header class="panel"><strong style="font-size:20px;color:#155e75">Salon Max Back Office</strong><p>The ultimate salon software</p><h1>{{ 'Salon Logo' if appearance_only else {'sites':'Sites','devices':'Bed Devices','product_groups':'Product Groups','business_settings':'Business Settings','staff_users':'Staff','package_products':'Packages','retail_products':'Store','pricing_rules':'Pricing','sunbeds':'Sunbed Settings'}[kind] }}</h1>
 <p>Saved changes apply across this salon's connected tills and back office. Course changes also update the customer catalogue.</p></header>
 {% if slug %}{% include 'backoffice_nav.html' %}{% endif %}
-<nav class="panel">{% for item in kinds %}<a href="{{ url_for('replication.editor',tenant=tenant,kind=item) }}">{{ item.replace('_',' ').title() }}</a> {% endfor %}</nav>
+{% if kind in ['sites','devices'] %}<nav class="panel" aria-label="Site and bed device settings"><a href="{{ url_for('replication.editor',tenant=tenant,kind='sites') }}">Sites</a><a href="{{ url_for('replication.editor',tenant=tenant,kind='devices') }}">Bed Devices</a></nav>
+{% elif kind in ['retail_products','product_groups'] %}<nav class="panel" aria-label="Store sections"><a href="{{ url_for('replication.editor',tenant=tenant,kind='retail_products') }}">Products</a><a href="{{ url_for('replication.editor',tenant=tenant,kind='product_groups') }}">Product Groups</a></nav>{% endif %}
+{% if kind == 'business_settings' %}<p><a href="{{ url_for('replication.editor',tenant=tenant,kind='sites') }}">Manage sites</a> · <a href="{{ url_for('replication.editor',tenant=tenant,kind='devices') }}">Manage bed devices</a></p>{% endif %}
 {% for message in get_flashed_messages() %}<p role="status">{{ message }}</p>{% endfor %}
 <p data-live-status role="status" aria-live="polite"></p>
 {% if create_fields %}<section class="panel"><details><summary>Add a new record</summary><form method="post">
@@ -19,6 +21,7 @@
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ kind }}">
 <input type="hidden" name="key" value="{{ entry.key }}"><input type="hidden" name="revision" value="{{ entry.revision }}">
 {% for field,value in entry.fields.items() %}
+{% if not appearance_only or field == 'logo_asset' %}
 {% if field in ['logo_asset','bed_image_asset','catalogue_asset'] %}
 <label>{{ {'logo_asset':'Salon logo','bed_image_asset':'Bed photo','catalogue_asset':'Catalogue photo'}[field] }}<input type="file" name="{{ field }}" accept="image/png,image/jpeg,image/webp"></label>
 {% if value %}<img src="{{ url_for('replication.public_image',tenant=tenant,digest=value) }}" alt="Configured salon image" style="max-width:180px;max-height:140px"><label><input type="checkbox" name="clear_{{ field }}" value="1">Remove image</label>{% endif %}
@@ -29,7 +32,8 @@
 {% if field in ['pin_code','smtp_password'] %}<input type="password" name="{{ field }}" autocomplete="new-password" placeholder="Leave blank to keep the current value" {% if field == 'pin_code' %}pattern="[0-9]{4,12}"{% endif %}>
 {% elif field == 'role' %}<select name="role">{% for role in ['staff','manager','owner'] %}<option {% if value == role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select>
 {% elif field == 'is_active' %}<select name="is_active"><option value="1" {% if value %}selected{% endif %}>Active</option><option value="0" {% if not value %}selected{% endif %}>Archived</option></select>
+{% elif field in ['email_reports_enabled','smtp_use_tls','auto_email_shift_reports','auto_email_daily_reports'] %}<select name="{{ field }}"><option value="1" {% if value %}selected{% endif %}>On</option><option value="0" {% if not value %}selected{% endif %}>Off</option></select>
 {% else %}<input name="{{ field }}" value="{{ value if value is not none else '' }}" maxlength="1000" {% if field in ['code','sku','device_number','room_number','logo_asset','bed_image_asset','catalogue_asset'] or (kind == 'product_groups' and field == 'name') %}readonly{% endif %}>{% endif %}</label>
 {% else %}<p>{{ field.replace('_',' ').title() }}: {{ value or 'All' }}</p>{% endif %}
-{% endfor %}<button>Save changes</button></form></section>{% else %}<p>No records have synced in this section yet.</p>{% endfor %}
+{% endif %}{% endfor %}<button>Save changes</button></form></section>{% else %}<p>No records have synced in this section yet.</p>{% endfor %}
 </div></main></body></html>

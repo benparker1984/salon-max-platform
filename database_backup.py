@@ -47,7 +47,9 @@ def snapshot():
                 left join pg_attrdef d on d.adrelid=c.oid and d.adnum=a.attnum
                 where n.nspname=%s and c.relname=%s and a.attnum>0 and not a.attisdropped
                 order by a.attnum''', (schema, name)).fetchall()
-            data = db.execute(sql.SQL('select * from {}.{}').format(
+            # Relay jobs are transient browser requests/responses, not recovery data.
+            # Never retain customer HTML, submitted PINs or upload bodies in backups.
+            data = [] if name in {'backoffice_relay_jobs','backoffice_relay_devices'} else db.execute(sql.SQL('select * from {}.{}').format(
                 sql.Identifier(schema), sql.Identifier(name))).fetchall()
             tables.append({'schema': schema, 'name': name, 'columns': columns,
                            'row_count': len(data), 'rows': encode(data)})

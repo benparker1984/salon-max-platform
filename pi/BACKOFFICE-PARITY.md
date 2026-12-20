@@ -38,12 +38,35 @@ Hosted shared settings retain their record editors and gain the main back-office
 navigation, including Course Orders and Awaiting Payments, instead of stranding
 the owner in a separate settings-only menu.
 
-## Remaining parity work
+## One operational back office
 
-Matching navigation and the new order workflow do not yet make the two complete
-back-office implementations identical. The hosted linked-office dashboard still
-links to the original Pi for its richer cash-session, retube/history and detailed
-report controls. Pi privacy management still opens the hosted privacy workflow.
-These must be ported or served through one authenticated application before
-claiming full functional parity at either address. Do not remove the original Pi
-functions or hide these gaps behind cloud-only replacement screens.
+`install_unified_backoffice.py` installs an outbound-only worker on the paired Pi.
+Once registered, the hosted owner back office serves the original Pi screens
+through this authenticated connection. Dashboard, settings, customers, staff,
+pricing, packages, stock, transactions, cash sessions, detailed reports, sunbed
+images/retube controls and course orders use the same controllers and templates.
+The separate reduced hosted screens are no longer used for a configured Pi.
+
+Business Settings keeps its complete original form and gains till colours, theme
+and logo upload. Existing SMTP passwords are never rendered into the form and a
+blank password preserves the saved value. The repeated global settings navigation
+is removed; Sites/Bed Devices remain under Business Settings, and Product Groups
+under Store. Privacy, busyness and marketing retain their shared hosted workflows
+and are reachable from the common navigation/settings screens.
+
+Hosted access requires an active salon-owner session and an active paired device
+licence. The worker only reaches fixed loopback port 5001 and an explicit salon
+route allowlist; it cannot run commands or access platform/hardware routes. Each
+browser/owner/tenant has an isolated Pi cookie jar. Both the cloud CSRF wrapper
+and original Pi form tokens are retained, including multipart uploads. Claimed
+operations are never automatically re-executed after an uncertain response.
+
+The hosted connection requires the Pi to be online. Offline access shows a clear
+unavailable message; the local Pi back office remains usable for local work.
+Multiple connected tills can be selected in the hosted menu. Private relay jobs
+expire after 75 seconds and are excluded from logical backups. Customer erasure
+clears tenant jobs and rejects responses from an older privacy revision.
+
+Installation records rollback copies/checksums and verifies existing form controls
+and navigation survive. Only the back-office web service and new relay service
+are reloaded; the native till and tanning sessions are left running.

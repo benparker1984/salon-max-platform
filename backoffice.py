@@ -270,6 +270,9 @@ def workspace(slug, section):
         destination = "sign-in" if owner or session.get("salon_account") else "register"
         return redirect(url_for("backoffice.workspace", slug=slug, section=destination))
     from replication import enabled
+    if account['role']=='owner':
+        import backoffice_relay
+        if backoffice_relay.configured(tenant):return backoffice_relay.entry(slug,section)
     if section in {"course-orders","awaiting-payments"}:
         if account['role']!='owner':abort(403)
         return redirect(url_for('checkout.orders_page',tenant=tenant,status='awaiting' if section=='awaiting-payments' else 'all'),code=303)

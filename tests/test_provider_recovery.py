@@ -36,7 +36,7 @@ def tenant(platform):
         p.platform_execute('delete from customer_erasure_acks where request_id in (select request_id from customer_erasures where tenant=?)',(business,))
         p.platform_execute('delete from customer_erasures where tenant=?',(business,))
         p.platform_execute('delete from salon_privacy_settings where tenant=?',(business,))
-        for table in ['shared_records','shared_receipts','shared_enrolment','cloud_redemptions','shared_assets']:
+        for table in ['shared_records','shared_receipts','shared_enrolment','cloud_redemptions','shared_assets','backoffice_relay_jobs','backoffice_relay_devices']:
             p.platform_execute(f'delete from {table} where tenant=?',(business,))
         for table in ['cloud_customer_balance_ledger','cloud_customer_minute_ledger','cloud_customer_balance_summary','cloud_customer_minute_summary','cloud_customers','cloud_support_notes','cloud_sync_events','cloud_device_licences','cloud_terminal_registry','cloud_business_sites','platform_media']:
             p.platform_execute(f'delete from {table} where business_account_public_id=?',(business,))
@@ -1113,6 +1113,87 @@ def test_hosted_course_orders_navigation_and_empty_awaiting_view(platform,tenant
     assert b'Awaiting Payments' in response.data and b'No orders awaiting payment.' in response.data
     assert b'Course Orders' in response.data and b'Business Settings' in response.data
     assert app.test_client().post(f'/salon/{business}/course-orders',data={}).status_code==403
+
+
+def test_relay_serves_original_pi_controls_with_isolated_sessions_and_csrf(platform,tenant):
+    import base64,json
+    import backoffice
+    app,p=platform;business,_,device_id,headers=tenant
+    account=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'relay-owner','owner')",(account,business))
+        slug=backoffice.setup(business,'Relay test')
+    browser=app.test_client();device=app.test_client()
+    with browser.session_transaction() as state:
+        state['salon_team_sessions']={business:[account,'']};state['salon_csrf']='relay-csrf'
+    assert device.get('/v1/backoffice/relay').status_code==403
+    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
+    response=browser.get('/'+slug+'/settings')
+    assert response.location.endswith('/office/business-settings')
+    response=browser.get(response.location)
+    result_url=response.location
+    assert '/office-result/' in result_url
+    assert b'Opening your salon' in browser.get(result_url).data
+    assert app.test_client().get(result_url).status_code==403
+    job=device.get('/v1/backoffice/relay',headers=headers).json
+    assert job['job']['path']=='/business-settings'
+    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
+    wrong=device.post('/v1/backoffice/relay',headers=headers,json={'job_id':job['job']['job_id'],'claim':'wrong','response':{}})
+    assert wrong.status_code==404
+    original='<html><nav><a href="/reports">Reports</a><a href="/staff">Staff</a></nav><img src="/static/uploads/bed.png"><form method="post" action="/business-settings/update"><input name="business_name"></form></html>'
+    assert device.post('/v1/backoffice/relay',headers=headers,json={'job_id':job['job']['job_id'],'claim':job['claim'],
+        'response':{'status':200,'content_type':'text/html; charset=utf-8','body':base64.b64encode(original.encode()).decode()}}).status_code==200
+    response=browser.get(result_url)
+    assert response.status_code==200 and response.headers['Cache-Control']=='no-store, private'
+    assert ('/'+slug+'/office/reports').encode() in response.data
+    assert ('/'+slug+'/office/static/uploads/bed.png').encode() in response.data
+    assert b'name="_office_csrf" value="relay-csrf"' in response.data
+    assert browser.get(result_url).status_code==410
+    path='/'+slug+'/office/business-settings/update'
+    assert browser.post(path,data={'business_name':'No token'}).status_code==400
+    response=browser.post(path,data={'_office_csrf':'relay-csrf','business_name':'Preserved post body'})
+    job=device.get('/v1/backoffice/relay',headers=headers).json
+    assert b'business_name=Preserved+post+body' in base64.b64decode(job['job']['body'])
+    assert job['job']['method']=='POST'
+    # An unacknowledged request is never automatically executed a second time.
+    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
+    with app.app_context():
+        p.platform_execute('update web_accounts set disabled=1 where account_id=?',(account,))
+    assert browser.get(response.location).status_code==403
+
+
+def test_relay_rejects_platform_paths_and_revoked_jobs_and_omits_backup_bodies(platform,tenant):
+    import backoffice,json
+    app,p=platform;business,_,_,headers=tenant;account=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'relay-owner-2','owner')",(account,business))
+        slug=backoffice.setup(business,'Relay boundaries')
+    browser=app.test_client();device=app.test_client()
+    with browser.session_transaction() as state:state['salon_team_sessions']={business:[account,'']}
+    device.get('/v1/backoffice/relay',headers=headers)
+    for path in ['platform','v1/devices/pair','gpio-test','%252e%252e/platform']:
+        assert browser.get('/'+slug+'/office/'+path).status_code==404
+    response=browser.get('/'+slug+'/office/customers')
+    snapshot=owner_client(app).get('/platform/backups/database.json').json
+    transient=[t for t in snapshot['tables'] if t['name']=='backoffice_relay_jobs'][0]
+    assert transient['row_count']==0 and transient['rows']==[]
+    with app.app_context():p.platform_execute('update web_accounts set disabled=1 where account_id=?',(account,))
+    assert device.get('/v1/backoffice/relay',headers=headers).json['job'] is None
+
+
+def test_shared_settings_has_no_duplicate_global_settings_row(platform,tenant):
+    import backoffice
+    app,p=platform;business,*_=tenant;account=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'navigation-owner','owner')",(account,business))
+        backoffice.setup(business,'Settings navigation')
+        p.platform_execute('insert into shared_enrolment values (?,?,1)',(business,'fixture'))
+    browser=app.test_client()
+    with browser.session_transaction() as state:state['salon_team_sessions']={business:[account,'']}
+    response=browser.get(f'/salon/{business}/shared-settings?kind=business_settings')
+    assert response.status_code==200
+    assert b'Staff Users</a>' not in response.data and b'Package Products</a>' not in response.data
+    assert b'Manage sites' in response.data and b'Manage bed devices' in response.data
 
 def test_customer_invite_requires_staff_and_updates_status(platform, tenant, monkeypatch):
     app, p = platform

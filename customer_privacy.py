@@ -88,6 +88,8 @@ def filter_incoming(db,tenant,payload):
 
 
 def remove_online_data(db,tenant,customer_id):
+    if db.execute("select * from pragma_table_info('backoffice_relay_jobs')").fetchone():
+        db.execute('delete from backoffice_relay_jobs where tenant=?',(tenant,))
     ids=db.execute("select account_id,login from web_accounts where tenant=? and customer_id=? and role='customer'",(tenant,customer_id)).fetchall()
     for item in ids:
         from salon_web import digest

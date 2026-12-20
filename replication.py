@@ -380,6 +380,13 @@ def editor(tenant):
     kind = request.values.get("kind","business_settings")
     if kind not in shared.FIELDS:
         abort(404)
+    if request.method=='GET':
+        import backoffice_relay
+        from backoffice import office_url
+        target={'business_settings':'settings','sunbeds':'sunbeds','staff_users':'staff',
+                'package_products':'packages','retail_products':'store','pricing_rules':'pricing'}.get(kind)
+        if target and request.args.get('appearance')!='1' and office_url(tenant) and backoffice_relay.configured(tenant):
+            return backoffice_relay.entry(office_url(tenant).strip('/'),target)
     if request.method == "POST":
         web.verify_csrf()
         if p.postgres():
@@ -433,7 +440,7 @@ def editor(tenant):
     address=office_url(tenant)
     response = p.app.make_response(render_template("shared_settings.html",salon=salon,tenant=tenant,
         kind=kind,kinds=shared.FIELDS,entries=entries,csrf=token,create_fields=CREATE_DEFAULTS.get(kind),
-        account=account,sections=SECTIONS,slug=address.lstrip('/') if address else '',section={
+        account=account,sections=SECTIONS,appearance_only=kind=='business_settings' and request.args.get('appearance')=='1',slug=address.lstrip('/') if address else '',section={
             'business_settings':'settings','sunbeds':'sunbeds','staff_users':'staff','package_products':'packages',
             'retail_products':'store','pricing_rules':'pricing'}.get(kind)))
     response.headers["Cache-Control"] = "no-store, private"
