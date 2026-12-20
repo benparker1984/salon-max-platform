@@ -138,6 +138,9 @@ class Rewrite(HTMLParser):
     def __init__(self,prefix,csrf,owner_controls=''):
         super().__init__(convert_charrefs=False);self.prefix=prefix;self.csrf=csrf;self.output=[];self.owner_controls=owner_controls
     def url(self,value):
+        # This file is identical in both installations. Avoid tying up a relay
+        # request for the shared refresh script while images are loading.
+        if value and urlsplit(value).path=='/static/customer-live.js':return value
         if value and value.startswith('/') and not value.startswith('//') and allowed(value):return self.prefix+value
         return value
     def handle_starttag(self,tag,attrs):
