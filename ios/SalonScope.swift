@@ -21,6 +21,8 @@ enum SalonScope {
     static func allows(_ url: URL, tenant: String) -> Bool {
         guard trusted(url), validCode(tenant) else { return false }
         if ["/salon/privacy", "/salon/support"].contains(url.path) { return true }
+        // Foundation's URL.path drops the trailing slash on the dashboard URL.
+        if url.path == "/salon/" + tenant { return true }
         let prefix = "/salon/" + tenant + "/"
         guard url.path.hasPrefix(prefix) else { return false }
         // Decode first, then reject traversal and encoded path separators.
