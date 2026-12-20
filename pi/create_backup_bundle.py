@@ -95,7 +95,7 @@ def create_bundle(home):
                 add(name, target.read_bytes())
 
             for relative in ('.salonmax_systemd_env', '.salonmax_env', 'app.py', 'schema.sql',
-                             'profile_sync.py', 'course_sync.py', 'privacy_sync.py','privacy_redaction.py','privacy_web.py',
+                             'profile_sync.py', 'course_sync.py', 'privacy_sync.py','privacy_redaction.py','privacy_web.py','course_orders_web.py',
                              'requirements.txt', 'requirements-native.txt'):
                 source = root / relative
                 if source.is_file() and not source.is_symlink():

@@ -336,6 +336,24 @@
 {% if completed %}<p>You have unsubscribed from {{ channel|upper }} marketing.</p>{% else %}
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Unsubscribe</button></form>
 {% endif %}
+{% elif mode == 'course-orders' %}
+<h2>{{ 'Awaiting Payments' if order_status == 'awaiting' else 'Course Orders' }}</h2>
+<p>Customer app requests and payments received at the salon. Confirm only after receiving cash or card payment.</p>
+<p><a href="{{ url_for('checkout.orders_page',tenant=tenant) }}">All course orders</a> ·
+<a href="{{ url_for('checkout.orders_page',tenant=tenant,status='awaiting') }}">Awaiting Payments</a> ·
+<a href="{{ url_for('checkout.orders_page',tenant=tenant,status='paid') }}">Paid orders</a></p>
+{% for message in get_flashed_messages(category_filter=['courses']) %}<p role="status">{{ message }}</p>{% endfor %}
+<div style="overflow-x:auto"><table><thead><tr><th>Customer</th><th>Account number</th><th>Course</th><th>Minutes</th><th>Price</th><th>Status / Payment</th></tr></thead><tbody>
+{% for order in orders %}<tr><td>{{ order.first_name }} {{ order.last_name }}</td><td>{{ order.account_number or order.customer_number }}</td>
+<td>{{ order.title }}<small style="display:block">Order {{ order.order_id }}</small></td><td>{{ order.minutes }}</td><td>GBP {{ '%.2f'|format(order.amount / 100) }}</td>
+<td>{% if order.paid_at %}Paid · {{ order.paid_at }}{% if order.payment_method %} · {{ order.payment_method|title }}{% endif %}
+{% elif order.customer_status != 'active' %}Customer inactive — cannot confirm
+{% else %}<strong>Awaiting payment at salon</strong><form method="post">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="order_id" value="{{ order.order_id }}">
+<label>Payment received by<select name="payment_method" required><option value="">Choose</option><option value="cash">Cash</option><option value="card">Card</option></select></label>
+<label><input type="checkbox" name="received" value="yes" required> I have received this payment</label><button>Confirm payment received</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">{{ 'No orders awaiting payment.' if order_status == 'awaiting' else 'No course orders in this view.' }}</td></tr>{% endfor %}
+</tbody></table></div>
 {% elif mode == 'offers' %}
 <h2>Online tanning courses</h2>
 {% for message in get_flashed_messages(category_filter=['courses']) %}<p role="status">{{ message }}</p>{% endfor %}
@@ -377,7 +395,6 @@
 </details>
 {% endfor %}
 {% endif %}
-{% if pending %}
 <h2>Awaiting payment at salon</h2>
 {% for order in pending %}
 <form method="post">
@@ -386,8 +403,7 @@
 <p>{{ order.first_name }} {{ order.last_name }} ({{ order.customer_number }}) · {{ order.title }} · {{ order.minutes }} minutes · &pound;{{ '%.2f'|format(order.amount / 100) }}</p>
 <button>Confirm payment received</button>
 </form>
-{% endfor %}
-{% endif %}
+{% else %}<p>No orders awaiting payment.</p>{% endfor %}
 <h2>Recent course sales</h2>
 <ul>{% for sale in sales %}
 <li>{{ sale.title or 'Tanning course' }} &middot; {{ sale.minutes }} minutes &middot;

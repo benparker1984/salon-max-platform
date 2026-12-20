@@ -44,6 +44,11 @@ def init_schema():
             amount integer not null,
             paid_at text
         );
+        create table if not exists web_order_payment_audit (
+            tenant text not null, order_id text not null, actor text not null,
+            source text not null, payment_method text not null, confirmed_at text not null,
+            primary key(tenant,order_id)
+        );
     """)
     columns = {row["name"] for row in db.execute("select * from pragma_table_info('web_offers')")}
     if "validity_days" not in columns:
@@ -321,7 +326,7 @@ def webhook():
     return "", 204
 
 
-def credit_order(db, order):
+def credit_order(db, order, payment_audit=None):
     tenant, customer, order_id = order["tenant"], order["customer_id"], order["order_id"]
     if postgres():
         db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (tenant,))
@@ -333,6 +338,9 @@ def credit_order(db, order):
     now = p.now_utc_text()
     claimed = db.execute("update web_orders set paid_at=? where order_id=? and paid_at is null", (now, order_id))
     if claimed.rowcount == 1:
+        if payment_audit:
+            db.execute("insert into web_order_payment_audit values (?,?,?,?,?,?)",
+                       (tenant,order_id,payment_audit['actor'],payment_audit['source'],payment_audit['payment_method'],now))
         summary = p.ensure_cloud_customer_minute_summary(db, tenant, customer)
         if summary["business_account_public_id"] != tenant:
             abort(409)
@@ -348,3 +356,81 @@ def credit_order(db, order):
             where business_account_public_id=? and customer_public_id=?
         """, (after, now, tenant, customer))
     db.commit()
+
+
+def order_rows(tenant, status="all"):
+    condition = "and o.paid_at is null" if status == "awaiting" else "and o.paid_at is not null" if status == "paid" else ""
+    return p.platform_query_all("""
+        select o.order_id,o.customer_id,o.offer_id,o.minutes,o.amount,o.paid_at,
+               c.customer_number,c.account_number,c.first_name,c.last_name,c.status as customer_status,
+               coalesce(w.title,'Tanning course') as title,
+               coalesce(a.payment_method,'') as payment_method
+        from web_orders o join cloud_customers c
+          on c.business_account_public_id=o.tenant and c.customer_public_id=o.customer_id
+        left join web_offers w on w.tenant=o.tenant and w.offer_id=o.offer_id
+        left join web_order_payment_audit a on a.tenant=o.tenant and a.order_id=o.order_id
+        where o.tenant=? and o.stripe_account='' """ + condition + """
+        order by case when o.paid_at is null then 0 else 1 end,o.paid_at desc,o.order_id limit 500
+    """, (tenant,))
+
+
+@bp.route('/salon/<tenant>/course-orders',methods=['GET','POST'])
+def orders_page(tenant):
+    salon=web.tenant_record(tenant)
+    try:account=web.member(tenant,{'owner'})
+    except Forbidden:
+        if request.method!='GET':raise
+        response=web.page(salon=salon,mode='course-owner-required');response.status_code=403;return response
+    status=request.args.get('status','all')
+    if status not in {'all','awaiting','paid'}:abort(400)
+    if request.method=='POST':
+        web.verify_csrf()
+        method=request.form.get('payment_method','')
+        if method not in {'cash','card'} or request.form.get('received')!='yes':
+            abort(400,'Select the payment method and confirm payment was received.')
+        order=p.platform_query_one("select * from web_orders where tenant=? and order_id=? and stripe_account=''",(tenant,request.form.get('order_id','')))
+        if not order:abort(404)
+        credit_order(p.get_platform_db(),order,payment_audit={'actor':account['account_id'],'source':'hosted-backoffice','payment_method':method})
+        flash('Payment confirmed. Minutes credited once across the salon.','courses')
+        return redirect(url_for('checkout.orders_page',tenant=tenant,status=status),code=303)
+    return web.page(salon=salon,mode='course-orders',team_account=account,orders=order_rows(tenant,status),order_status=status)
+
+
+@bp.get('/v1/course-orders')
+def device_orders():
+    tenant=g.device_terminal['business_account_public_id']
+    status=request.args.get('status','all')
+    if status not in {'all','awaiting','paid'}:abort(400)
+    response=jsonify(ok=True,tenant=tenant,orders=[dict(row) for row in order_rows(tenant,status)])
+    response.headers['Cache-Control']='no-store'
+    return response
+
+
+@bp.post('/v1/course-orders/confirm')
+def device_confirm_order():
+    tenant=g.device_terminal['business_account_public_id']
+    device=g.device_terminal['terminal_device_public_id']
+    body=request.get_json(silent=True) or {}
+    pin=body.get('pin_code','')
+    order_id=body.get('order_id','')
+    payment_method=body.get('payment_method','')
+    if (not isinstance(pin,str) or not re.fullmatch(r'[0-9]{4,12}',pin)
+            or not isinstance(order_id,str) or not re.fullmatch(r'(?:[a-f0-9]{32}|[a-f0-9]{48})',order_id)
+            or payment_method not in {'cash','card'}):
+        return jsonify(ok=False,error='Enter an owner or manager PIN and select cash or card.'),400
+    web.throttle(tenant,'course-payment:'+device)
+    actor=None
+    for row in p.platform_query_all("select record_key,payload from shared_records where tenant=? and kind='staff_users'",(tenant,)):
+        fields=json.loads(row['payload'])
+        if (fields.get('is_active') and fields.get('role') in {'owner','manager'}
+                and hmac.compare_digest(str(fields.get('pin_code','')),pin)):
+            actor=row['record_key'];break
+    if not actor:
+        return jsonify(ok=False,error='An active owner or manager PIN is required.'),403
+    db=p.get_platform_db()
+    attempt=hashlib.sha256(f"{tenant}:course-payment:{device}".encode()).hexdigest()
+    db.execute('delete from web_login_attempts where attempt_key=?',(attempt,))
+    order=db.execute("select * from web_orders where tenant=? and order_id=? and stripe_account=''",(tenant,order_id)).fetchone()
+    if not order:abort(404)
+    credit_order(db,order,payment_audit={'actor':actor,'source':device,'payment_method':payment_method})
+    return jsonify(ok=True,tenant=tenant,order_id=order_id,status='paid')

@@ -1061,6 +1061,59 @@ def test_pay_at_salon_credits_once_and_reaches_till(platform, tenant, monkeypatc
     entries = app.test_client().get("/v1/customers/corrections", headers=headers).json["data"]["minute_entries"]
     assert [(entry["customer_number"],entry["delta_minutes"],entry["entry_type"]) for entry in entries] == [("123",45,"web_purchase")]
 
+
+def test_pi_course_orders_are_tenant_scoped_and_manager_confirmation_credits_once(platform, tenant):
+    import json
+    app,p=platform
+    business,_,terminal,headers=tenant
+    device=app.test_client()
+    assert device.post('/v1/sync/events/push',json=sale(terminal),headers=headers).status_code==200
+    customer=p.make_cloud_customer_public_id(business,123)
+    order=uuid.uuid4().hex+uuid.uuid4().hex[:16]
+    foreign=uuid.uuid4().hex
+    with app.app_context():
+        for key,role,pin in [('owner','owner','8765'),('manager','manager','7654'),('staff','staff','6543'),('old','manager','5432')]:
+            p.platform_execute("insert into shared_records values (?,'staff_users',?,?)",(business,key,json.dumps(
+                {'name':key,'role':role,'pin_code':pin,'is_active':int(key!='old')})))
+        p.platform_execute("insert into web_offers (tenant,offer_id,title,minutes,amount) values (?,'course','Test Course',45,4500)",(business,))
+        p.platform_execute("insert into web_orders values (?,?,?,'','course',45,4500,null)",(order,business,customer))
+        p.platform_execute("insert into web_orders values (?,?,?,'','course',99,9900,null)",(foreign,'other_tenant',customer))
+    assert device.get('/v1/course-orders').status_code==403
+    rows=device.get('/v1/course-orders?status=awaiting',headers=headers).json['orders']
+    assert [row['order_id'] for row in rows]==[order]
+    for pin in ['6543','5432','1111']:
+        assert device.post('/v1/course-orders/confirm',headers=headers,json={'order_id':order,'pin_code':pin,'payment_method':'cash'}).status_code==403
+    assert device.post('/v1/course-orders/confirm',headers=headers,json={'order_id':foreign,'pin_code':'7654','payment_method':'cash'}).status_code==404
+    def confirm(_):
+        return app.test_client().post('/v1/course-orders/confirm',headers=headers,json={'order_id':order,'pin_code':'7654','payment_method':'cash'}).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(confirm,range(2)))==[200,200]
+    assert device.get('/v1/course-orders?status=awaiting',headers=headers).json['orders']==[]
+    rows=device.get('/v1/course-orders?status=paid',headers=headers).json['orders']
+    assert rows[0]['payment_method']=='cash'
+    with app.app_context():
+        assert p.platform_query_one('select minutes_available from cloud_customer_minute_summary where business_account_public_id=? and customer_public_id=?',(business,customer))['minutes_available']==75
+        assert len(p.platform_query_all('select * from cloud_customer_minute_ledger where source_reference=?',(order,)))==1
+        assert len(p.platform_query_all('select * from web_order_payment_audit where tenant=? and order_id=?',(business,order)))==1
+        p.platform_execute('delete from web_orders where order_id=?',(foreign,))
+
+
+def test_hosted_course_orders_navigation_and_empty_awaiting_view(platform,tenant):
+    app,p=platform
+    business,*_=tenant
+    owner=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role) values (?,?,'orders-owner','owner')",(owner,business))
+        import backoffice
+        slug=backoffice.setup(business,'Course orders navigation')
+    browser=app.test_client()
+    with browser.session_transaction() as state:state['salon_team_sessions']={business:[owner,'']}
+    response=browser.get('/'+slug+'/awaiting-payments',follow_redirects=True)
+    assert response.status_code==200
+    assert b'Awaiting Payments' in response.data and b'No orders awaiting payment.' in response.data
+    assert b'Course Orders' in response.data and b'Business Settings' in response.data
+    assert app.test_client().post(f'/salon/{business}/course-orders',data={}).status_code==403
+
 def test_customer_invite_requires_staff_and_updates_status(platform, tenant, monkeypatch):
     app, p = platform
     business, _, terminal, headers = tenant

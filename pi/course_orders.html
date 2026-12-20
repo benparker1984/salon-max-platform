@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel"><h1>{{ 'Awaiting Payments' if order_status == 'awaiting' else 'Course Orders' }}</h1>
+<p class="muted">Customer app requests and payments received at the salon. Confirm only after receiving cash or card payment.</p>
+<div class="row"><a href="{{ url_for('course_orders.index') }}">All course orders</a>
+<a href="{{ url_for('course_orders.index',awaiting=True) }}">Awaiting Payments</a>
+<a href="{{ url_for('course_orders.index',status='paid') }}">Paid orders</a>
+<a href="{{ request.path }}">Refresh</a></div></div>
+{% for message in get_flashed_messages(category_filter=['course-orders']) %}<div class="panel" role="status">{{ message }}</div>{% endfor %}
+{% if error %}<div class="panel alert warning" role="alert">{{ error }}</div>{% else %}
+<div class="panel"><h2>{{ 'Awaiting payment at salon' if order_status == 'awaiting' else 'Customer course orders' }}</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>Customer</th><th>Account number</th><th>Course</th><th>Minutes</th><th>Price</th><th>Status / Payment</th></tr></thead>
+<tbody>{% for order in orders %}<tr><td>{{ order.first_name }} {{ order.last_name }}</td>
+<td>{{ order.account_number or order.customer_number }}</td><td>{{ order.title }}<small style="display:block">Order {{ order.order_id }}</small></td>
+<td>{{ order.minutes }}</td><td>GBP {{ '%.2f'|format(order.amount / 100) }}</td>
+<td>{% if order.paid_at %}<span class="tag">Paid</span><p>{{ order.paid_at }}{% if order.payment_method %} · {{ order.payment_method|title }}{% endif %}</p>
+{% elif order.customer_status != 'active' %}<span class="tag warning">Customer inactive — cannot confirm</span>
+{% else %}<span class="tag warning">Awaiting payment at salon</span>
+<form method="post" action="{{ url_for('course_orders.confirm',order_id=order.order_id) }}" class="stack" style="margin-top:12px">
+<input type="hidden" name="csrf" value="{{ course_csrf }}">
+<label>Payment received by <select name="payment_method" required><option value="">Choose</option><option value="cash">Cash</option><option value="card">Card</option></select></label>
+<label>Owner or manager PIN <input name="pin_code" type="password" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="off" required></label>
+<label><input name="received" type="checkbox" value="yes" required> I have received this payment</label>
+<button>Confirm payment received</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6">{{ 'No orders awaiting payment.' if order_status == 'awaiting' else 'No course orders in this view.' }}</td></tr>{% endfor %}</tbody></table></div>
+</div>{% endif %}
+{% endblock %}

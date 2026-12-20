@@ -373,7 +373,7 @@ def project(db,tenant):
 def editor(tenant):
     import salon_web as web
     salon = web.tenant_record(tenant)
-    web.member(tenant,{"owner"})
+    account=web.member(tenant,{"owner"})
     db = p.get_platform_db()
     if not enabled(db,tenant):
         abort(409,"Shared settings await reconciliation.")
@@ -429,8 +429,13 @@ def editor(tenant):
     entries = [{"key":r["record_key"],"revision":hashlib.sha256(r["payload"].encode()).hexdigest(),
                 "fields":json.loads(r["payload"])} for r in rows]
     token = session.setdefault("salon_csrf",secrets.token_urlsafe(32))
+    from backoffice import SECTIONS,office_url
+    address=office_url(tenant)
     response = p.app.make_response(render_template("shared_settings.html",salon=salon,tenant=tenant,
-        kind=kind,kinds=shared.FIELDS,entries=entries,csrf=token,create_fields=CREATE_DEFAULTS.get(kind)))
+        kind=kind,kinds=shared.FIELDS,entries=entries,csrf=token,create_fields=CREATE_DEFAULTS.get(kind),
+        account=account,sections=SECTIONS,slug=address.lstrip('/') if address else '',section={
+            'business_settings':'settings','sunbeds':'sunbeds','staff_users':'staff','package_products':'packages',
+            'retail_products':'store','pricing_rules':'pricing'}.get(kind)))
     response.headers["Cache-Control"] = "no-store, private"
     return response
 

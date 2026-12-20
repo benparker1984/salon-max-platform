@@ -1,6 +1,6 @@
 <nav class="panel" aria-label="Back office">
 {% for key, title in sections.items() %}
-{% if key != 'packages' or account.role == 'owner' %}
+{% if key not in ['packages','course-orders','awaiting-payments'] or account.role == 'owner' %}
 <a href="{{ url_for('backoffice.workspace', slug=slug, section=key) }}" {% if section == key %}aria-current="page"{% endif %}>{{ title }}</a>
 {% endif %}
 {% endfor %}

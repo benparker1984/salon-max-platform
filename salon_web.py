@@ -137,7 +137,7 @@ def page(**context):
         address = office_url(tenant)
         if address:
             context.update(slug=address.lstrip("/"), sections=SECTIONS, account=team_account,
-                           section={"manage": "staff", "offers": "packages"}.get(context["mode"]))
+                           section={"manage": "staff", "offers": "packages", "course-orders": "awaiting-payments" if context.get('order_status')=='awaiting' else "course-orders"}.get(context["mode"]))
     token = session.setdefault("salon_csrf", secrets.token_urlsafe(32))
     if context.get('slug'):
         from customer_privacy import revision

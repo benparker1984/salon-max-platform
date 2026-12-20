@@ -6,6 +6,7 @@
 <script src="{{ url_for('static',filename='customer-live.js') }}" defer></script>
 <header class="panel"><h1>{{ salon.business_name }}</h1><h2>Shared salon settings</h2>
 <p>Saved changes apply across this salon's connected tills and back office. Course changes also update the customer catalogue.</p></header>
+{% if slug %}{% include 'backoffice_nav.html' %}{% endif %}
 <nav class="panel">{% for item in kinds %}<a href="{{ url_for('replication.editor',tenant=tenant,kind=item) }}">{{ item.replace('_',' ').title() }}</a> {% endfor %}</nav>
 {% for message in get_flashed_messages() %}<p role="status">{{ message }}</p>{% endfor %}
 <p data-live-status role="status" aria-live="polite"></p>
