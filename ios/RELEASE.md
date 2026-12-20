@@ -1,8 +1,9 @@
 # Customer app release preparation
 
-The customer portal is usable in a browser. The Swift iOS project is source only:
-no signed archive, physical-iPhone verification, TestFlight upload or App Store
-submission has been completed. Navigation/error handling does not by itself
+The customer portal is usable in a browser. The Swift iOS project now compiles
+on a GitHub macOS runner, including an unsigned release archive. No signed archive,
+physical-iPhone verification, successful TestFlight upload or App Store submission
+has been completed. Navigation/error handling does not by itself
 resolve Apple's minimum-functionality requirement for a web-based app.
 
 Initial release scope: account access, linked salon details and minute balance,
@@ -37,6 +38,8 @@ cancellation, webhook retry and refund journeys have been verified.
 ### Windows-to-Mac build setup
 
 Apple Developer team: `5VD2FMV94M`. Bundle identifier: `uk.co.salonmax.portal`.
+App Store Connect app ID: `6849890199`; SKU: `salonmax-ios-001`;
+primary language: English (U.K.). The app and explicit bundle ID are registered.
 The manual **iPhone build** GitHub Actions workflow generates the project and
 compiles an unsigned simulator app on a standard macOS runner. It does not upload
 to Apple or prove that distribution signing or physical-device behaviour works.
@@ -51,6 +54,20 @@ and App Store Connect API keys out of source control and chat. Store CI credenti
 as GitHub Actions secrets, and use an ephemeral runner keychain for signing.
 An App Store Connect team API key can authenticate headless Xcode provisioning
 and upload; an individual key cannot access Apple's provisioning API endpoints.
+
+The separate manual **Upload iPhone app to TestFlight** workflow archives on main
+and asks Apple to sign and upload using automatic cloud signing. Its API key is
+stored only in GitHub Actions secrets and an operator-restricted local directory;
+the runner removes its temporary key even on failure. It does not export keys or
+archives as GitHub artifacts. The first run compiled successfully but export was
+blocked by Apple's cloud-signing permission check with the Developer-role key.
+Do not describe a successful archive as a completed TestFlight upload.
+
+The 1024px opaque SM app icon is in Assets.xcassets, matching the portal's turquoise
+lettering and navy background. It was generated with the built-in image tool from
+the existing icon, then normalized to Apple's required dimensions. Generation
+brief: preserve the existing SM lettering, spacing, colours and flat composition;
+opaque square background, no rounded mask, extra text or objects.
 
 Apple setup references:
 - https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api
