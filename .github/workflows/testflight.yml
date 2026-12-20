@@ -35,8 +35,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO archive
       - name: Sign and upload to App Store Connect
         env:
-          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_SIGNING_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_SIGNING_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: |
           set -euo pipefail
