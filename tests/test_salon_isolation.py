@@ -163,3 +163,25 @@ def test_course_order_history_is_private_to_each_customer(platform, salons):
         assert first.status_code==second.status_code==200
         assert b'321 minutes' in first.data and b'98765 minutes' not in first.data
         assert b'98765 minutes' in second.data and b'321 minutes' not in second.data
+
+
+def test_legacy_identity_collision_is_rejected_before_any_financial_or_profile_write(platform, salons, monkeypatch):
+    app,p=platform; a,b=salons
+    # Older IDs normalized punctuation. Even a legacy generated-ID collision must
+    # fail closed, rather than reuse a customer's globally indexed summary row.
+    with app.app_context():
+        db=p.get_platform_db()
+        before=dict(p.platform_query_one('select * from cloud_customers where customer_public_id=?',(a['ids'][0],)))
+        for helper in (p.ensure_cloud_customer_minute_summary,p.ensure_cloud_customer_balance_summary):
+            with pytest.raises(ValueError,match='another business'):
+                helper(db,b['business'],a['ids'][0])
+        db.rollback()
+    monkeypatch.setattr(p,'make_cloud_customer_public_id',lambda *args:a['ids'][0])
+    event=sale(b['headers']['X-SalonMax-Device-Id'],'legacy-collision',999)
+    event['events'][0]['payload'].update(customer_number='999',customer_first_name='MustNotOverwrite')
+    response=app.test_client().post('/v1/sync/events/push',json=event,headers=b['headers'])
+    assert response.status_code==400
+    with app.app_context():
+        assert dict(p.platform_query_one('select * from cloud_customers where customer_public_id=?',(a['ids'][0],)))==before
+        assert p.platform_query_one('select minutes_available from cloud_customer_minute_summary where customer_public_id=?',(a['ids'][0],))['minutes_available']==123
+        assert not p.platform_query_one("select 1 from cloud_sync_events where business_account_public_id=? and local_event_id='legacy-collision'",(b['business'],))

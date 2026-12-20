@@ -1032,12 +1032,14 @@ def ensure_cloud_customer_from_event(db, business_account_public_id: str, payloa
     email = str(payload.get("customer_email") or "").strip()
     existing = db.execute(
         """
-        select id
+        select id, business_account_public_id
         from cloud_customers
         where customer_public_id = ?
         """,
         (customer_public_id,),
     ).fetchone()
+    if existing is not None and existing['business_account_public_id'] != business_account_public_id:
+        raise ValueError('Customer identity belongs to another business; no data was changed.')
     if existing is None:
         db.execute(
             """
@@ -1092,7 +1094,15 @@ def ensure_cloud_customer_from_event(db, business_account_public_id: str, payloa
     return customer_public_id
 
 
+def check_customer_business(db, business_account_public_id, customer_public_id):
+    customer = db.execute('select business_account_public_id from cloud_customers where customer_public_id=?',
+                          (customer_public_id,)).fetchone()
+    if customer is not None and customer['business_account_public_id'] != business_account_public_id:
+        raise ValueError('Customer account belongs to another business.')
+
+
 def ensure_cloud_customer_balance_summary(db, business_account_public_id: str, customer_public_id: str):
+    check_customer_business(db, business_account_public_id, customer_public_id)
     row = db.execute(
         """
         select *
@@ -1101,6 +1111,8 @@ def ensure_cloud_customer_balance_summary(db, business_account_public_id: str, c
         """,
         (customer_public_id,),
     ).fetchone()
+    if row is not None and row['business_account_public_id'] != business_account_public_id:
+        raise ValueError('Account balance belongs to another business.')
     if row is None:
         db.execute(
             """
@@ -1125,6 +1137,7 @@ def ensure_cloud_customer_balance_summary(db, business_account_public_id: str, c
 
 
 def ensure_cloud_customer_minute_summary(db, business_account_public_id: str, customer_public_id: str):
+    check_customer_business(db, business_account_public_id, customer_public_id)
     row = db.execute(
         """
         select *
@@ -1133,6 +1146,8 @@ def ensure_cloud_customer_minute_summary(db, business_account_public_id: str, cu
         """,
         (customer_public_id,),
     ).fetchone()
+    if row is not None and row['business_account_public_id'] != business_account_public_id:
+        raise ValueError('Course minutes belong to another business.')
     if row is None:
         db.execute(
             """
