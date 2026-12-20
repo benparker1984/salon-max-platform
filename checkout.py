@@ -17,6 +17,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, request, url_fo
 import provider as p
 import salon_web as web
 from storage import postgres
+from werkzeug.exceptions import Forbidden
 
 bp = Blueprint("checkout", __name__)
 
@@ -114,7 +115,14 @@ def sync_courses():
 @bp.route("/salon/<tenant>/offers", methods=["GET", "POST"])
 def manage(tenant):
     salon = web.tenant_record(tenant)
-    account = web.member(tenant, {"owner"})
+    try:
+        account = web.member(tenant, {"owner"})
+    except Forbidden:
+        if request.method != "GET":
+            raise
+        response = web.page(salon=salon, mode="course-owner-required")
+        response.status_code = 403
+        return response
     if request.method == "POST":
         web.verify_csrf()
         if request.form.get("confirm_paid"):

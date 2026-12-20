@@ -465,6 +465,33 @@ def test_salon_login_invite_and_tenant_isolation(platform, tenant):
     assert browser.get("/static/salon.webmanifest").json["scope"] == "/salon/"
 
 
+def test_course_orders_require_owner_and_return_after_owner_login(platform, tenant, monkeypatch):
+    import salon_web
+    app, _ = platform
+    business, *_ = tenant
+    browser = app.test_client()
+    path = f"/salon/{business}/offers"
+    response = browser.get(path)
+    assert response.status_code == 403
+    assert b"Sign in as salon owner" in response.data
+    assert b"Confirm payment received" not in response.data
+    assert browser.post(path, data={"confirm_paid": "anything"}).status_code == 403
+    assert browser.get(f"/salon/{business}/login?continue=course-orders").status_code == 200
+    with browser.session_transaction() as state:
+        csrf = state["salon_csrf"]
+    monkeypatch.setattr(salon_web, "authenticate", lambda *args: True)
+    response = browser.post(f"/salon/{business}/login", data={
+        "csrf": csrf, "role": "customer", "login": "fixture@example.invalid", "password": "fixture"
+    })
+    assert response.status_code == 303
+    assert response.location != path
+    response = browser.post(f"/salon/{business}/login", data={
+        "csrf": csrf, "role": "owner", "login": "fixture@example.invalid", "password": "fixture"
+    })
+    assert response.status_code == 303
+    assert response.location == path
+
+
 def test_signed_payment_and_consent_withdrawal(platform, tenant, monkeypatch):
     import hashlib
     import hmac

@@ -31,6 +31,12 @@
 {% endif %}
 {% if mode == 'choose' %}
 <form method="get"><label>Salon code<input name="code" required maxlength="100"></label><button>Open salon</button></form>
+{% elif mode == 'course-owner-required' %}
+<h2>Course orders</h2>
+<p>Sign in as this salon's owner to view course requests and confirm payments received at the salon.</p>
+<p>Your customer login, Pi back office login and platform manager login do not grant access to this page.</p>
+<p><a href="{{ url_for('salon.login', tenant=tenant, **{'continue': 'course-orders'}) }}">Sign in as salon owner</a></p>
+<p><a href="{{ url_for('salon.customer_login', tenant=tenant) }}">Customer account</a></p>
 {% elif mode == 'information' %}
 {% if topic == 'privacy' %}
 <h2>Privacy and your account</h2>

@@ -637,6 +637,8 @@ def customer_login(tenant):
 
 def sign_in(tenant, customer_only=False):
     salon = tenant_record(tenant)
+    if not customer_only and request.method == "GET" and request.args.get("continue") == "course-orders":
+        session["course_orders_return"] = tenant
     error = None
     if request.method == "POST":
         verify_csrf()
@@ -646,6 +648,9 @@ def sign_in(tenant, customer_only=False):
         if role not in ROLES or len(login_name) > 254 or len(password) > 128:
             abort(400)
         if authenticate(tenant, login_name, role, password):
+            if role == "owner" and session.get("course_orders_return") == tenant:
+                session.pop("course_orders_return", None)
+                return redirect(url_for("checkout.manage", tenant=tenant), code=303)
             privacy_return=session.pop('privacy_return',None) if role=='owner' else None
             if (privacy_return and privacy_return[0]==tenant and
                     privacy_return[1] in {'manage_requests','privacy_settings'}):
