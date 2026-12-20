@@ -2,8 +2,9 @@
 
 The customer portal is usable in a browser. The Swift iOS project now compiles
 on a GitHub macOS runner. Version 1.0 (3) was signed and successfully uploaded to
-App Store Connect on 20 December 2026. Apple processing and tester distribution
-must be verified separately. Physical-iPhone verification and App Store submission
+App Store Connect on 20 December 2026. Apple processing passed; build 3 is
+READY_FOR_BETA_TESTING and assigned to the internal group. The tester invitation
+is pending confirmation of its recipient. Physical-iPhone verification and App Store submission
 remain outstanding. Navigation/error handling does not by itself
 resolve Apple's minimum-functionality requirement for a web-based app.
 
@@ -80,6 +81,17 @@ The workflow pins Xcode rather than using the runner's older default SDK. Apple
 currently warns that uploads will require the iOS 27 SDK from April 2027; update
 the runner/Xcode pin and archive SDK assertion before that deadline.
 
+Internal group: **Salon Max Internal Testing** (`dddba770-6628-4194-8e8f-2e1676f2a1a3`).
+Automatic distribution is off. The processed build ID is
+`e4fd20f1-c824-4f54-b12d-bec86202da29`. It is assigned to the group and carries
+English (U.K.) beta testing notes; no tester invitation has been sent yet.
+The current native app uses Apple's operating-system HTTPS/WebKit encryption
+and no bundled custom encryption library. Its build declaration
+`usesNonExemptEncryption` is false. Reassess if native dependencies change. Because
+the binary currently omits ITSAppUsesNonExemptEncryption, complete this declaration
+for each subsequent upload or add and verify the corresponding Boolean plist key.
+Reference: https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations
+
 The 1024px opaque SM app icon is in Assets.xcassets, matching the portal's turquoise
 lettering and navy background. It was generated with the built-in image tool from
 the existing icon, then normalized to Apple's required dimensions. Generation
@@ -94,12 +106,12 @@ Apple setup references:
 
 1. Verify each salon's legal contact and provider arrangements; enter the prepared
    privacy disclosures accurately in App Store Connect.
-2. Supply the final 1024px app icon, App Store name, description and support URLs.
-3. On a Mac, install a supported Xcode and XcodeGen; run `xcodegen generate` in
-   `ios/`. Open SalonMax.xcodeproj, choose the Apple Developer team and verify the
-   bundle identifier `uk.co.salonmax.portal` in the team's account.
-4. Build/run on an iPhone. Check the flows below before archiving and uploading
-   through Xcode to App Store Connect. Record the tested device, iOS and build.
+2. Review the supplied 1024px icon, Salon Max app name, description and support URLs.
+3. The GitHub workflow handles Mac compilation, signing and upload. To build
+   locally on a Mac, install a supported Xcode and XcodeGen; run `xcodegen generate`
+   in `ios/` and open SalonMax.xcodeproj. Use the configured team and bundle ID.
+4. Install through TestFlight on an iPhone. Check the flows below and record the
+   tested device, iOS and build before wider distribution.
 5. Supply a dedicated review/demo account containing synthetic data, keep the
    backend available, complete age rating/export compliance and privacy answers,
    and invite a small TestFlight group. Never use a real customer's credentials.
