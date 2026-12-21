@@ -32,7 +32,7 @@ def setup(platform,salons,monkeypatch):
     yield app,p,a,b,connect,result,calls,client
     with app.app_context():
         for current in (a,b):
-            for table in ('stripe_business_connections','stripe_connect_attempts','stripe_owner_links','stripe_owner_grants'):
+            for table in ('stripe_business_connections','stripe_connect_attempts','stripe_owner_links','stripe_owner_grants','stripe_checkout_activation_audit'):
                 p.platform_execute('delete from '+table+' where tenant=?',(current['business'],))
 
 
@@ -194,3 +194,27 @@ def test_deauthorisation_disables_only_matching_merchant_and_old_updates_cannot_
         assert connect.connection(a['business'])['status']=='revoked'
         assert connect.connection(b['business']) is None
         assert connect.checkout_account(a['business']) is None
+
+
+def test_checkout_activation_requires_owner_release_gate_readiness_and_confirmation(setup,monkeypatch):
+    app,p,a,b,connect,result,calls,client=setup
+    finish(setup,begin(setup))
+    path='/salon/'+a['business']+'/payments/checkout'
+    form={'csrf':'isolation-test','action':'enable','confirm':'enable'}
+    assert a['customer'].post(path,data=form).status_code==403
+    assert b['owner'].post(path,data=form).status_code==403
+    assert a['owner'].post(path,data=form).status_code==409
+    monkeypatch.setenv('SALONMAX_STRIPE_TEST_TENANTS',json.dumps([a['business']]))
+    monkeypatch.setenv('SALONMAX_STRIPE_WEBHOOK_SECRET','fixture-payment')
+    monkeypatch.setenv('SALONMAX_STRIPE_CONNECT_WEBHOOK_SECRET','fixture-connect')
+    assert a['owner'].post(path,data={**form,'csrf':'wrong'}).status_code==400
+    assert a['owner'].post(path,data={**form,'confirm':''}).status_code==400
+    assert a['owner'].post(path,data=form).status_code==303
+    with app.app_context():
+        assert connect.checkout_account(a['business'])==result['stripe_user_id']
+        assert connect.connection(b['business']) is None
+        assert p.platform_query_one('select enabled from stripe_checkout_activation_audit where tenant=?',(a['business'],))['enabled']==1
+    assert a['owner'].post(path,data={**form,'action':'disable'}).status_code==303
+    with app.app_context():assert connect.checkout_account(a['business']) is None
+    assert a['owner'].post('/salon/'+a['business']+'/payments/disconnect',data={'csrf':'isolation-test','confirm':'disconnect'}).status_code==303
+    assert a['owner'].post(path,data=form).status_code==409

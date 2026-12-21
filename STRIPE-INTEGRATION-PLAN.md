@@ -120,9 +120,11 @@ Before enabling online purchases:
 
 - Configure and test the separate platform, owner connection flow and webhook
   destinations. Recheck merchant readiness immediately before a new purchase.
-- Retrieve current Stripe payment objects; the staged payment handler still uses
-  signed event snapshots. Add event processing records and recovery for a webhook
-  that precedes the checkout-save response. Keep live checkout disabled meanwhile.
+- Current Stripe Checkout/PaymentIntent retrieval, processed-event records and
+  recovery for notifications preceding the checkout-save response are implemented.
+  Signed notifications trigger retrieval in the original connected account;
+  they cannot themselves override the current provider payment state. Keep live
+  checkout disabled until real sandbox validation and restricted key checks pass.
 - Keep app return handling within the original salon scope and test on iPhone.
 - Test real Stripe sandbox success, authentication-required and declined cards,
   cancellation, expiry, uncertain outcomes, duplicate/late events, cross-business

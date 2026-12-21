@@ -533,10 +533,17 @@ def test_signed_payment_and_consent_withdrawal(platform, tenant, monkeypatch):
         p.platform_execute('''insert into web_payment_sessions
             (order_id,tenant,customer_id,attempt_key,title,session_id,updated_at)
             values (?,?,?,?,?,?,?)''',(order,business,customer,uuid.uuid4().hex,'Fixture','cs_test_'+order,p.now_utc_text()))
-    event = {"account": "acct_test", "livemode":False,"type": "checkout.session.completed", "data": {"object": {
+    event = {"id":"evt_"+order,"account": "acct_test", "livemode":False,"type": "checkout.session.completed", "data": {"object": {
         "id":"cs_test_"+order,"mode":"payment","payment_intent":"pi_fixture",
         "amount_total": 1000, "currency": "gbp", "payment_status": "paid", "metadata": {"order_id": order}
     }}}
+    from types import SimpleNamespace
+    import checkout
+    current={**event['data']['object'],'livemode':False,'status':'complete','payment_intent':{
+        'id':'pi_fixture','status':'succeeded','currency':'gbp','amount_received':1000,
+        'livemode':False,'metadata':{'order_id':order},'latest_charge':{'amount_refunded':0}}}
+    monkeypatch.setattr(checkout,'stripe_client',lambda:SimpleNamespace(v1=SimpleNamespace(
+        checkout=SimpleNamespace(sessions=SimpleNamespace(retrieve=lambda *args,**kwargs:current)))))
     raw = json.dumps(event).encode()
     timestamp = str(int(time.time()))
     signature = hmac.new(b"test-secret", timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()

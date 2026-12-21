@@ -45,6 +45,10 @@ def init_schema():
             grant_hash text primary key,tenant text not null,staff_key text not null,
             staff_proof text not null,device text not null,expires_at text not null
         );
+        create table if not exists stripe_checkout_activation_audit (
+            tenant text not null, mode text not null, account_id text not null,
+            actor text not null, enabled integer not null, changed_at text not null
+        );
     ''');db.commit()
 
 
@@ -96,12 +100,14 @@ def connection(tenant):
 
 
 def status(tenant):
+    from checkout import release_ready
     config=configuration();row=connection(tenant)
     return dict(platform_ready=bool(config),mode=os.environ.get('SALONMAX_STRIPE_MODE','test'),
                 connected=bool(row and row['status'] not in {'disconnected','revoked'}),
                 display_name=row['display_name'] if row else '',
                 account_id=row['account_id'] if row else '',state=row['status'] if row else 'not_connected',
-                enabled=bool(row and row['enabled']),updated_at=row['updated_at'] if row else '')
+                enabled=bool(row and row['enabled'] and release_ready(tenant)),
+                checkout_ready=release_ready(tenant),updated_at=row['updated_at'] if row else '')
 
 
 def staff_owner(tenant,key,proof=None):
@@ -270,6 +276,34 @@ def disconnect(tenant):
             except stripe.StripeError:
                 flash('New online payments are disabled. Also remove Salon Max access in Stripe if Stripe could not confirm disconnection.','stripe-connect')
     flash('This business is disconnected from online checkout. Existing orders and minute records are retained.','stripe-connect')
+    return redirect(office_url(tenant) if actor.startswith('web:') else url_for('stripe_connect.page',tenant=tenant),303)
+
+
+@bp.post('/salon/<tenant>/payments/checkout')
+def toggle_checkout(tenant):
+    actor=owner(tenant);web.verify_csrf();config=configuration();row=connection(tenant)
+    action=request.form.get('action')
+    if action not in {'enable','disable'}:abort(400)
+    if not config or not row or row['platform_id']!=config['platform_id']:abort(409)
+    if action=='enable':
+        from checkout import release_ready
+        if not release_ready(tenant):abort(409,'Payment launch checks are not complete yet.')
+        if request.form.get('confirm')!='enable':abort(400,'Confirm online payments for this business.')
+        if row['status'] in {'revoked','disconnected'}:abort(409)
+        try:
+            check_platform(config)
+            if merchant(row['account_id'],config)['status']!='ready':abort(409,'Complete the Stripe account requirements first.')
+        except (stripe.StripeError,ValueError):abort(503,'Stripe could not verify this business.')
+    db=p.get_platform_db()
+    if postgres():db.raw.execute('select pg_advisory_xact_lock(hashtextextended(%s,0))',(tenant,))
+    changed=db.execute('''update stripe_business_connections set enabled=?,updated_at=?
+        where tenant=? and mode=? and account_id=? and platform_id=?
+        and status not in ('revoked','disconnected')''',
+        (int(action=='enable'),web.stamp(),tenant,config['mode'],row['account_id'],config['platform_id']))
+    if changed.rowcount!=1:abort(409)
+    db.execute('insert into stripe_checkout_activation_audit values (?,?,?,?,?,?)',
+        (tenant,config['mode'],row['account_id'],actor,int(action=='enable'),web.stamp()))
+    db.commit();flash('Online payments enabled for this business.' if action=='enable' else 'New online payments paused. Existing purchases are retained.','stripe-connect')
     return redirect(office_url(tenant) if actor.startswith('web:') else url_for('stripe_connect.page',tenant=tenant),303)
 
 

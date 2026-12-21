@@ -63,11 +63,16 @@ Payment events:
 
     https://www.salonmax.co.uk/salon/payments/webhook
 
-The staged purchase flow covers `checkout.session.completed`,
+The purchase flow covers `checkout.session.completed`,
 `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
 `checkout.session.expired`, and `charge.refunded`. Follow
 STRIPE-INTEGRATION-PLAN.md's remaining purchase-launch work before activation,
-including current-object retrieval/reconciliation and real sandbox tests.
+including real sandbox tests. The handler retrieves the current Checkout Session
+and expanded PaymentIntent/latest charge in the original connected merchant
+context before crediting. It validates paid status, amount, currency, mode and
+order metadata, records processed event IDs transactionally, and recovers a
+webhook that arrives before the create response is saved. Refunds are retrieved
+and flagged for review; they do not silently deduct minutes.
 
 ## Owner experience
 
@@ -97,15 +102,21 @@ include provider response bodies, API keys, PINs or OAuth credentials.
 
 ## Feature gate and installation
 
-This release exposes owner account connection controls. It does **not** turn on
-live purchases. A connection's `enabled` flag starts at zero; new checkout also
+This release exposes owner account connection and payment activation controls.
+It does **not** automatically turn on live purchases. A connection's `enabled` flag starts at zero; new checkout also
 requires valid readiness and platform/mode binding. Existing legacy
 `SALONMAX_STRIPE_ACCOUNTS` JSON maps are not used to authorise a charge.
 
-Live checkout additionally requires `SALONMAX_STRIPE_LIVE_ENABLED=1`; sandbox
-checkout additionally requires explicit `SALONMAX_STRIPE_TEST_TENANTS` JSON
+Live checkout additionally requires `SALONMAX_STRIPE_LIVE_ENABLED=1` and both
+webhook secrets. An owner can then explicitly enable or pause payments from the
+Payments page; each change records the owner, merchant, mode and time. Every new
+checkout rechecks current merchant card-payment capability. Sandbox checkout
+requires explicit `SALONMAX_STRIPE_TEST_TENANTS` JSON
 allowlisting. These are launch gates, not instructions to bypass the outstanding
-purchase tests. Do not directly change database flags to go live without completing
+purchase tests. A separate sandbox deployment must also set
+`SALONMAX_STRIPE_SANDBOX=1` (local disposable integration tests use Flask TESTING).
+Do not point sandbox purchases at trading customer balances.
+Do not directly change database flags to go live without completing
 the reviewed launch procedure and owner authorisation.
 
 Deploy hosted code normally. For the existing paired Pi, stage

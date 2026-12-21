@@ -21,6 +21,12 @@
 <p><a href="https://dashboard.stripe.com/{{ payments.account_id }}" target="_blank" rel="noopener noreferrer">Open Stripe Dashboard</a></p>
 <p>Use Stripe to review account requirements, bank details, payouts, refunds and disputes.</p>
 <form method="post" action="{{ url_for('stripe_connect.refresh',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}"><button>Refresh Stripe status</button></form>
+{% if payments.enabled %}
+<form method="post" action="{{ url_for('stripe_connect.toggle_checkout',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}"><input type="hidden" name="action" value="disable"><button>Pause online payments</button></form>
+{% elif payments.checkout_ready and payments.state == 'ready' %}
+<form method="post" action="{{ url_for('stripe_connect.toggle_checkout',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}"><input type="hidden" name="action" value="enable">
+<p><label><input type="checkbox" name="confirm" value="enable" required> Enable online course payments to this business's Stripe account</label></p><button>Enable online payments</button></form>
+{% endif %}
 <details><summary>Disconnect Stripe</summary>
 <p>This stops new online payments. Your existing orders and minute records are retained.</p>
 <form method="post" action="{{ url_for('stripe_connect.disconnect',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}">
