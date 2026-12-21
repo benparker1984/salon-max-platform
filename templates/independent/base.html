@@ -154,7 +154,7 @@
                 <div class="muted" style="margin-top:4px;">The ultimate salon software</div>
             </div>
         </div>
-        <nav class="nav">
+{% block navigation %}        <nav class="nav">
 <a data-privacy-requests href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/privacy-requests">Privacy requests</a>
             <a href="{{ url_for('dashboard') }}">Dashboard</a>
             <a href="{{ url_for('business_settings') }}">Business Settings</a>
@@ -175,7 +175,7 @@
 </nav>
 <section class="panel" data-live-region="connection-status" aria-label="Connection status"><strong>Cloud back office</strong> · Available independently of your tills.
 {% for till in cloud_office.tills %}<div>{{ till.site_name }} · {{ till.terminal_name }}: <strong>{{ 'Connected' if till.online else 'Offline' }}</strong> · Last contact {{ till.observed_at }}</div>{% endfor %}
-<p class="muted">Customer balances and shared settings are saved in the cloud. Till activity is shown through its last successful sync. Offline tills receive changes after reconnecting. Till-specific actions remain pending until applied; see Till Support.</p></section>
+<p class="muted">Customer balances and shared settings are saved in the cloud. Till activity is shown through its last successful sync. Offline tills receive changes after reconnecting. Till-specific actions remain pending until applied; see Till Support.</p></section>{% endblock %}
 {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
         <p data-live-status role="status" aria-live="polite"></p>
 <div data-live-region="backoffice-content">{% block content %}{% endblock %}</div>

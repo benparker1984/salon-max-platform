@@ -28,3 +28,39 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 footer { margin-top: 2rem; border-top: 1px solid #52647c; padding-top: .5rem; }
 footer a { display: inline-block; padding: .5rem .25rem; }
 address { font-style: normal; }
+
+/* Business-specific customer app. The owner controls colours, never CSS/HTML. */
+.app-main { --app-accent:#6ee7f7; --app-background:#0c1523; --app-surface:#142339; --app-text:#fff; --app-button-text:#111827; --app-background-text:#fff;
+  max-width:42rem; background:var(--app-background); color:var(--app-background-text); padding:1.25rem; margin:1.5rem auto; }
+.app-main a { color:var(--app-background-text); text-underline-offset:3px; }
+.salon-brand { overflow:hidden; border-radius:1.25rem; background:var(--app-surface); color:var(--app-text); margin-bottom:1.25rem; }
+.brand-cover { display:block; width:100%; height:180px; object-fit:cover; }
+.brand-heading { display:flex; gap:1rem; align-items:center; padding:1.5rem; }
+.brand-logo { display:block; width:82px; max-height:100px; object-fit:contain; flex-shrink:0; border-radius:12px; }
+.brand-monogram { display:grid; place-items:center; flex-shrink:0; width:64px; height:64px; border:1px solid currentColor; border-radius:20px; font-size:2rem; font-weight:700; }
+.app-main header .brand-monogram { color:var(--app-text); }
+.brand-caption { font-size:.7rem; letter-spacing:.13em; text-transform:uppercase; margin:0 0 .5rem; }
+.brand-heading h1 { font-size:clamp(1.6rem,6vw,2.4rem); line-height:1.1; margin:0; letter-spacing:-.04em; }
+.brand-tagline { margin:.6rem 0 0; line-height:1.5; }
+.brand-welcome { margin:0; padding:0 1.5rem 1.5rem; white-space:pre-line; line-height:1.6; }
+.balance-card { padding:1.5rem; border:1px solid currentColor; border-radius:1.25rem; margin:1.25rem 0; }
+.balance-card h2 { font-size:.85rem; margin:0; font-weight:500; }
+.balance-card p { font-size:clamp(1.5rem,7vw,2.5rem); font-weight:700; letter-spacing:-.04em; margin:.5rem 0 0; }
+.app-main .customer-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.35rem; }
+.app-main .customer-nav a,.app-main .customer-nav span { display:flex; align-items:center; justify-content:center; text-align:center; font-size:.85rem; padding:.75rem .25rem; border:1px solid currentColor; border-radius:.75rem; }
+.app-main .customer-nav [aria-current="page"] { color:var(--app-button-text); background:var(--app-accent); border-color:var(--app-accent); }
+.promotion { padding:1.5rem; margin:1rem 0; border-radius:1.25rem; background:var(--app-surface); color:var(--app-text); }
+.promotion h2 { margin:.75rem 0; font-size:1.5rem; line-height:1.2; letter-spacing:-.025em; }
+.promotion-label { display:inline-block; font-size:.7rem; text-transform:uppercase; letter-spacing:.1em; font-weight:700; }
+.featured-course { border-top:4px solid var(--app-accent); }
+.promotion-copy { white-space:pre-line; line-height:1.6; }
+.app-main button,.app-main .app-button { background:var(--app-accent); color:var(--app-button-text); border:0; border-radius:.75rem; }
+.app-button { display:inline-flex; align-items:center; justify-content:center; min-height:44px; box-sizing:border-box; padding:.75rem 1rem; text-decoration:none; font-weight:700; }
+.app-main input,.app-main select,.app-main textarea { background:var(--app-surface); color:var(--app-text); border:1px solid currentColor; padding:.8rem; border-radius:.65rem; }
+.app-main textarea { width:100%; box-sizing:border-box; }
+.app-main .course { border-color:currentColor; padding:1.25rem; border-radius:1rem; scroll-margin-top:1rem; }
+.app-main .danger { background:#ffb4ab; color:#500b06; }
+.app-main footer { font-size:.85rem; border-color:currentColor; }
+.preview-label { font-size:.8rem; text-align:center; }
+@media(max-width:42rem) { .app-main { margin:0; border-radius:0; min-height:100dvh; padding:1rem; } .brand-heading { padding:1.25rem; gap:.8rem; } .brand-logo { width:64px; } }
+@media(prefers-reduced-motion:no-preference) { .app-main .app-button:hover,.app-main button:hover { filter:brightness(.94); } }

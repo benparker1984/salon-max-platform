@@ -183,6 +183,8 @@ def member(tenant, roles):
 def page(**context):
     salon=context.get("salon")
     if salon and "business_account_public_id" in salon.keys():
+        from customer_branding import customer_context
+        context['branding']=customer_context(salon['business_account_public_id'])
         row=p.platform_query_one("select payload from shared_records where tenant=? and kind='business_settings' and record_key='salon'",
                                  (salon["business_account_public_id"],))
         logo=json.loads(row["payload"]).get("logo_asset") if row else None

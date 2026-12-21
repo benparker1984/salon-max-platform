@@ -25,6 +25,7 @@ import customer_privacy
 import backoffice_relay
 import cloud_office
 import remote_maintenance
+import customer_branding
 from commercial import bp as commercial_bp
 
 app = provider.app
@@ -42,6 +43,7 @@ app.register_blueprint(customer_privacy.bp)
 app.register_blueprint(backoffice_relay.bp)
 app.register_blueprint(cloud_office.bp)
 app.register_blueprint(remote_maintenance.bp)
+app.register_blueprint(customer_branding.bp)
 cloud_office.install_helpers()
 app.context_processor(updates.template_context)
 app.config.update(MAX_CONTENT_LENGTH=10 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
@@ -76,6 +78,7 @@ def initialise():
             backoffice_relay.init_schema()
             cloud_office.init_schema()
             remote_maintenance.init_schema()
+            customer_branding.init_schema()
             provider.platform_execute("""create table if not exists terminal_bed_inventory (
                 business_id text not null, site_id text not null, terminal_id text not null,
                 bed_number integer not null, primary key (business_id,site_id,terminal_id,bed_number)
@@ -160,7 +163,7 @@ app.view_functions['dashboard'] = lambda: redirect(url_for('salonmax_owner_conso
 def healthz():
     row = provider.platform_query_one('select count(*) as count from platform_recovery_runs')
     return jsonify(ok=True, product='salon-max-platform', database='postgres' if storage.postgres() else 'sqlite',
-                   release='salon-web-v28', recovery_applied=bool(row['count']))
+                   release='salon-web-v29', recovery_applied=bool(row['count']))
 
 
 @app.get('/.well-known/apple-app-site-association')

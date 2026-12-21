@@ -1,0 +1,43 @@
+{% extends 'independent/base.html' %}
+{% set salon_tenant=salon.business_account_public_id %}
+{% block navigation %}<nav class="nav">{% for key,title in sections.items() %}<a href="{{ url_for('backoffice.workspace',slug=slug,section=key) }}">{{ title }}</a>{% endfor %}
+<a href="{{ url_for('privacy.manage_requests',tenant=salon_tenant) }}">Privacy requests</a><a href="{{ url_for('marketing.campaigns',tenant=salon_tenant) }}">Marketing</a>
+<form method="post" action="{{ url_for('backoffice.sign_out',slug=slug) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button></form></nav>{% endblock %}
+{% block content %}
+<section class="panel stack"><p><a href="{{ office_url(salon_tenant) }}">Back to back office</a></p><h1>Customer App Branding</h1>
+<p>Make {{ salon.business_name }} feel like your business inside Salon Max. These settings apply only to this business's customer app and web portal. Till appearance stays under Business Settings.</p>
+{% if request.args.get('saved') %}<p role="status">Saved. Customers receive the new appearance on their next refresh, normally within 15 seconds.</p>{% endif %}
+{% if error %}<p role="alert" style="color:#b91c1c">{{ error }} Your other changes are kept below. Reselect any image before saving.</p>{% endif %}
+</section>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start">
+<form method="post" enctype="multipart/form-data" class="panel stack">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ branding.revision }}">
+<h2>Your identity</h2><p>Business name is managed in Business Settings. If no app logo is uploaded, your shared salon logo is used.</p>
+<label>App logo · PNG, JPEG or WebP, up to 2 MB<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
+{% if branding.logo %}<label><input type="checkbox" name="remove_logo" value="yes" style="width:auto"> Use the shared salon logo instead</label>{% endif %}
+<label>Cover image · PNG, JPEG or WebP, up to 2 MB<input type="file" name="cover" accept="image/png,image/jpeg,image/webp"></label>
+{% if branding.cover %}<label><input type="checkbox" name="remove_cover" value="yes" style="width:auto"> Remove cover image</label>{% endif %}
+<p class="muted">Use business artwork suitable for public display. Images are displayed publicly on your salon's sign-in page.</p>
+<label>Tagline<input name="tagline" maxlength="100" value="{{ branding.tagline }}" placeholder="A short line about your salon"></label>
+<label>Welcome message<textarea name="welcome" maxlength="350" rows="3">{{ branding.welcome }}</textarea></label>
+<h2>App colours</h2><p class="muted">Text automatically uses black or white for contrast.</p>
+<div class="row">{% for key,label in [('accent','Buttons and accents'),('background','Page background'),('surface','Cards and header')] %}<label style="flex:1">{{ label }}<input type="color" name="{{ key }}" value="{{ branding[key] }}" style="width:100%;height:48px"></label>{% endfor %}</div>
+<h2>Featured course</h2><label>Highlight a current course<select name="featured"><option value="">No featured course</option>{% for offer in offers %}<option value="{{ offer.offer_id }}" {% if branding.featured==offer.offer_id %}selected{% endif %}>{{ offer.title }} · £{{ '%.2f'|format(offer.amount/100) }}</option>{% endfor %}</select></label>
+<p class="muted">Prices and minutes always come from your current course catalogue. Featuring a course does not change its price.</p>
+<h2>Promotion cards</h2><p>Show up to three announcements or offers on the customer's overview and top-up pages. Publishing a card sends no email or push notification. Dates use UTC.</p>
+{% for promotion in branding.promotions %}{% set i=loop.index0 %}
+<fieldset class="stack" style="border:1px solid #d1d5db;border-radius:12px;padding:16px"><legend>Promotion {{ loop.index }}</legend>
+<label><input type="checkbox" name="promo_{{ i }}_enabled" value="yes" {% if promotion.enabled %}checked{% endif %} style="width:auto"> Show this promotion</label>
+<label>Title<input name="promo_{{ i }}_title" maxlength="80" value="{{ promotion.title }}"></label>
+<label>Message<textarea name="promo_{{ i }}_body" maxlength="300" rows="3">{{ promotion.body }}</textarea></label>
+<label>Button label<input name="promo_{{ i }}_button" maxlength="40" value="{{ promotion.button }}" placeholder="View courses"></label>
+<label>Link to<select name="promo_{{ i }}_course"><option value="">This salon's course catalogue</option>{% for offer in offers %}<option value="{{ offer.offer_id }}" {% if promotion.course==offer.offer_id %}selected{% endif %}>{{ offer.title }}</option>{% endfor %}</select></label>
+<div class="row"><label style="flex:1">Start date · optional<input type="date" name="promo_{{ i }}_start" value="{{ promotion.start }}"></label><label style="flex:1">End date · optional<input type="date" name="promo_{{ i }}_end" value="{{ promotion.end }}"></label></div>
+</fieldset>{% endfor %}
+<button type="submit">Save app branding and promotions</button>
+</form>
+<section class="panel stack"><h2>Saved appearance</h2><p>Preview contains no customer details or balances. Save your changes, then refresh this page to update the preview.</p>
+<a href="{{ url_for('branding.preview',tenant=salon_tenant) }}" target="_blank" rel="noopener">Open full preview</a>
+<iframe src="{{ url_for('branding.preview',tenant=salon_tenant) }}" title="Saved customer app appearance" style="width:100%;height:820px;border:1px solid #d1d5db;border-radius:22px"></iframe>
+</section></div>
+{% endblock %}

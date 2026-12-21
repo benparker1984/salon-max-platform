@@ -1,0 +1,11 @@
+{% if branding.featured_offer %}
+{% set featured=branding.featured_offer %}
+<article class="promotion featured-course"><span class="promotion-label">Featured course</span><h2>{{ featured.title }}</h2>
+<p>{{ featured.minutes }} minutes · &pound;{{ '%.2f'|format(featured.amount / 100) }}{% if featured.validity_days %} · Valid for {{ featured.validity_days }} days{% endif %}</p>
+<a class="app-button" href="{{ url_for('salon.dashboard',tenant=tenant,section='top-up',_anchor='course-'+featured.offer_id) }}">View course</a></article>
+{% endif %}
+{% for promotion in branding.active_promotions %}
+<article class="promotion"><span class="promotion-label">From your salon</span><h2>{{ promotion.title }}</h2>{% if promotion.body %}<p class="promotion-copy">{{ promotion.body }}</p>{% endif %}
+{% if promotion.offer %}<p>{{ promotion.offer.minutes }} minutes · &pound;{{ '%.2f'|format(promotion.offer.amount / 100) }}</p>{% endif %}
+<a class="app-button" href="{{ promotion.url }}">{{ promotion.button or 'View courses' }}</a></article>
+{% endfor %}

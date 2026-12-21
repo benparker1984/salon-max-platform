@@ -16,17 +16,17 @@
 {% if mode == 'dashboard' and account.role == 'customer' %}<script src="{{ url_for('static',filename='customer-live.js',v='privacy2') }}" defer></script>{% endif %}
 {% endif %}
 </head>
-<body><main {% if mode == 'dashboard' and account.role == 'customer' %}data-live-customer="true" data-login-url="{{ url_for('salon.customer_login',tenant=tenant) }}"{% elif slug %}data-live-backoffice="true" data-privacy-revision="{{ privacy_revision }}"{% endif %}>
+<body><main {% if branding and not slug %}class="app-main" style="{% include 'customer_theme.html' %}"{% endif %} {% if mode == 'dashboard' and account.role == 'customer' %}data-live-customer="true" data-login-url="{{ url_for('salon.customer_login',tenant=tenant) }}"{% elif slug %}data-live-backoffice="true" data-privacy-revision="{{ privacy_revision }}"{% endif %}>
 {% if slug %}<p data-live-status role="status" aria-live="polite"></p>{% endif %}
 <div data-live-region="brand">
-{% if shared_logo_url %}<img src="{{ shared_logo_url }}" alt="{{ salon.business_name }} logo" style="max-width:180px;max-height:100px">{% endif %}
+{% if shared_logo_url and slug %}<img src="{{ shared_logo_url }}" alt="{{ salon.business_name }} logo" style="max-width:180px;max-height:100px">{% endif %}
 {% if slug %}
 <header class="panel"><p>Salon Max Back Office</p><h1>{{ salon.business_name }}</h1></header>
 </div>
 {% include 'backoffice_nav.html' %}
 <section class="panel">
 {% else %}
-<header><span>Salon Max</span><h1>{{ salon.business_name }}</h1></header>
+{% if branding %}{% include 'customer_brand_header.html' %}{% else %}<header><span>Salon Max</span><h1>{{ salon.business_name }}</h1></header>{% endif %}
 </div>
 {% endif %}
 {% if mode == 'customer-qr' %}
@@ -232,7 +232,7 @@
 {% endif %}
 {% elif mode == 'dashboard' %}
 {% if account.role == 'customer' %}
-<div data-live-region="minutes"><h2>Your minutes</h2>
+<div data-live-region="minutes" class="balance-card"><h2>Your minutes</h2>
 {% if minutes is none %}<p>No minute balance has synced yet.</p>{% else %}<p>{{ minutes }} available</p>{% endif %}
 </div><p data-live-status role="status" aria-live="polite"></p>
 <nav class="customer-nav" aria-label="Customer account">
@@ -240,6 +240,7 @@
 <a href="{{ url_for('salon.dashboard', tenant=tenant, section='top-up') }}" {% if customer_section == 'top-up' %}aria-current="page"{% endif %}>Top up now</a>
 <a href="{{ url_for('salon.dashboard', tenant=tenant, section='history') }}" {% if customer_section == 'history' %}aria-current="page"{% endif %}>Tanning history</a>
 </nav>
+<div data-live-region="promotions">{% if not customer_section or customer_section == 'top-up' %}{% include 'customer_promotions.html' %}{% endif %}</div>
 <div data-live-region="busyness">{% if busyness %}
 <h2>How busy is my salon?</h2><ul>{% for site, colour, label in busyness %}
 <li><span aria-hidden="true" style="display:inline-block;width:.8em;height:.8em;border-radius:50%;background:{{ colour }}"></span> {{ site }} · {{ label }}</li>
@@ -268,10 +269,11 @@
 {% if request.args.get('checkout') == 'returned' %}<p>Payment confirmation may take a moment. Refresh to check your minutes.</p>{% endif %}
 {% elif customer_section == 'top-up' %}
 <div data-live-region="courses">
-<h2>Tanning courses</h2>
+<h2 id="courses">Tanning courses</h2>
 {% for message in get_flashed_messages(category_filter=["course-order"]) %}<p role="status">{{ message }}</p>{% endfor %}
 {% for offer in offers %}
-<article class="course">
+<article class="course" id="course-{{ offer.offer_id }}">
+{% if branding and branding.featured == offer.offer_id %}<span class="promotion-label">Featured course</span>{% endif %}
 <h3>{{ offer.title }}</h3>
 <p>{{ offer.minutes }} minutes &middot; &pound;{{ '%.2f'|format(offer.amount / 100) }}</p>
 <form method="post" action="{{ url_for('checkout.buy', tenant=tenant) }}">

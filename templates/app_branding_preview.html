@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ salon.business_name }} app preview</title><link rel="stylesheet" href="{{ url_for('static',filename='salon-web.css') }}"></head>
+<body>{% set tenant=salon.business_account_public_id %}<main class="app-main" style="{% include 'customer_theme.html' %}">
+<p class="preview-label">Preview · no customer data</p>{% include 'customer_brand_header.html' %}
+<div class="balance-card"><h2>Your minutes</h2><p>— available</p></div>
+<nav class="customer-nav" aria-label="Preview navigation"><span aria-current="page">Overview</span><span>Top up now</span><span>Tanning history</span></nav>
+{% include 'customer_promotions.html' %}<footer>Powered by Salon Max</footer></main></body></html>

@@ -45,6 +45,9 @@
       const next = new DOMParser().parseFromString(await response.text(), 'text/html');
       if (!next.querySelector('main[data-live-customer], [data-live-backoffice]')) throw new Error('Account unavailable');
       const freshMain = next.querySelector('main[data-live-customer], [data-live-backoffice]');
+      if (main.dataset.liveCustomer && main.style && freshMain.style) {
+        main.style.cssText = freshMain.style.cssText;
+      }
       if (freshMain.dataset.privacyRevision !== main.dataset.privacyRevision) {
         // Deletion overrides draft preservation: a dirty form must not keep an
         // erased customer's details visible indefinitely.

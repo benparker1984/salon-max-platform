@@ -1,0 +1,8 @@
+<header class="salon-brand">
+{% if branding.cover_url %}<img class="brand-cover" src="{{ branding.cover_url }}" alt="" decoding="async">{% endif %}
+<div class="brand-heading">
+{% if branding.logo_url %}<img class="brand-logo" src="{{ branding.logo_url }}" alt="{{ salon.business_name }} logo" decoding="async">{% else %}<span class="brand-monogram" aria-hidden="true">{{ salon.business_name[:1]|upper }}</span>{% endif %}
+<div><p class="brand-caption">Your salon · Salon Max</p><h1>{{ salon.business_name }}</h1>{% if branding.tagline %}<p class="brand-tagline">{{ branding.tagline }}</p>{% endif %}</div>
+</div>
+{% if branding.welcome %}<p class="brand-welcome">{{ branding.welcome }}</p>{% endif %}
+</header>

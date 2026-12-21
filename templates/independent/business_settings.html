@@ -5,6 +5,7 @@
     <section class="panel stack">
         <div>
             <h1>Business Settings</h1>
+<p><a href="{{ url_for('branding.manage',tenant=salon_tenant) }}">Customer App Branding &amp; Promotions</a></p>
 <p><a href="{{ url_for('salon.customer_qr',tenant=salon_tenant) }}">Customer app QR code</a></p>
 <p data-salon-structure><a href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/shared-settings?kind=sites">Sites</a> ·
 <a href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/shared-settings?kind=devices">Bed Devices</a></p>
