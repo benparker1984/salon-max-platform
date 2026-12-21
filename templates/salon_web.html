@@ -331,12 +331,19 @@
 <a href="{{ url_for('salon.dashboard', tenant=tenant) }}">Back to your account</a>
 {% elif mode == 'marketing' %}
 <h2>Marketing outbox</h2>
+<p><a href="{{ url_for('insights.page',tenant=tenant) }}">View Marketing Insights</a></p>
+<form method="get">
+<label>Audience<select name="audience">{% for key,label in segments.items() %}<option value="{{ key }}" {% if audience==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Period in days<input type="number" name="days" min="7" max="365" value="{{ days }}"></label>
+<label>Low-minute threshold<input type="number" name="low" min="1" max="120" value="{{ low }}"></label>
+<button>Preview audience</button></form>
 <form method="post">
-<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="audience" value="{{ audience }}"><input type="hidden" name="days" value="{{ days }}"><input type="hidden" name="low" value="{{ low }}">
+<p>Current audience: {{ segments[audience] }} · {{ eligible.email }} eligible email recipients · {{ eligible.sms }} eligible SMS recipients. Membership and consent are checked again before delivery.</p>
 <label>Channel<select name="channel"><option value="email">Email</option><option value="sms">SMS</option></select></label>
 <label>Subject<input name="subject" maxlength="100" required></label>
 <label>Message<textarea name="body" maxlength="5000" rows="6" required></textarea></label>
-<button>Queue for opted-in customers</button>
+<button>Queue for opted-in customers in this audience</button>
 </form>
 <ul>{% for row in counts %}<li>{{ row.channel|upper }} · {{ row.status|replace('_',' ') }} · {{ row.total }}</li>{% endfor %}</ul>
 <a href="{{ url_for('salon.dashboard', tenant=tenant) }}">Back to salon</a>

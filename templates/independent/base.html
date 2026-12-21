@@ -170,6 +170,7 @@
             <a href="{{ url_for('till_sessions') }}">Till Sessions</a>
             <a href="{{ url_for('reports') }}">Reports</a>
 <a data-salon-marketing href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/marketing">Marketing</a>
+<a data-marketing-insights href="{{ url_for('insights.page',tenant=salon_tenant) }}">Marketing Insights</a>
         <a href="{{ url_for('cloud_office.page',slug=cloud_office.slug,path='support') }}">Till Support</a>
 <form method="post" action="{{ url_for('backoffice.sign_out',slug=cloud_office.slug) }}"><input type="hidden" name="csrf" value="{{ cloud_office.csrf }}"><button>Sign out</button></form>
 </nav>

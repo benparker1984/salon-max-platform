@@ -7,6 +7,7 @@
 {% if account.role == 'owner' %}
 <a href="{{ url_for('privacy.manage_requests', tenant=salon.business_account_public_id) }}">Privacy requests</a>
 <a href="{{ url_for('marketing.campaigns', tenant=salon.business_account_public_id) }}" {% if request.endpoint == 'marketing.campaigns' %}aria-current="page"{% endif %}>Marketing</a>
+<a href="{{ url_for('insights.page',tenant=salon.business_account_public_id) }}">Marketing Insights</a>
 {% endif %}
 <form method="post" action="{{ url_for('backoffice.sign_out', slug=slug) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button>

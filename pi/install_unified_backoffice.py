@@ -43,6 +43,9 @@ def main():
         if code.count(marker)!=1:raise ValueError('Inspect the app entry point')
         code=code.replace(marker,'from unified_backoffice_web import install as _install_unified_backoffice\n_install_unified_backoffice(app,get_db)\n\n'+marker,1)
     base=(root/'templates/base.html').read_text()
+    if 'data-marketing-insights' not in base:
+        if base.count('</nav>')!=1:raise ValueError('Inspect the existing navigation')
+        base=base.replace('</nav>','<a data-marketing-insights href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/marketing-insights">Marketing Insights</a>\n</nav>',1)
     if 'data-salon-marketing' not in base:
         marker='<a href="{{ url_for(\'reports\') }}">Reports</a>'
         if base.count(marker)!=1:raise ValueError('Inspect the reports menu before patching')

@@ -164,6 +164,7 @@
             <a href="{{ url_for('transactions') }}">Transactions</a>
             <a href="{{ url_for('till_sessions') }}">Till Sessions</a>
             <a href="{{ url_for('reports') }}">Reports</a>
+{% if salon_tenant %}<a data-marketing-insights href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/marketing-insights">Marketing Insights</a>{% endif %}
         </nav>
         {% block content %}{% endblock %}
     </div>

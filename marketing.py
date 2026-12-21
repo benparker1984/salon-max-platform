@@ -33,6 +33,10 @@ def init_schema():
             body text not null, unsubscribe_hash text not null unique, status text not null,
             created_at text not null, attempted_at text
         );
+        create table if not exists web_marketing_audiences (
+            message_id text primary key references web_marketing_outbox(message_id) on delete cascade,
+            tenant text not null, segment text not null, days integer not null, low integer not null
+        );
     """)
     db.commit()
 
@@ -83,8 +87,11 @@ def preferences(tenant):
 
 @bp.route("/salon/<tenant>/marketing", methods=["GET", "POST"])
 def campaigns(tenant):
+    from marketing_insights import parameters, audience_ids, SEGMENTS
     salon = web.tenant_record(tenant)
     account = web.member(tenant, {"owner"})
+    segment,days,low=parameters({**request.values.to_dict(),'audience':request.values.get('audience','all')})
+    selected=audience_ids(tenant,segment,days,low) if segment!='all' else None
     if request.method == "POST":
         web.verify_csrf()
         channel = request.form.get("channel")
@@ -95,28 +102,33 @@ def campaigns(tenant):
         if not subject or len(subject) > 100 or "\n" in subject or "\r" in subject:
             abort(400, "Enter a subject of up to 100 characters.")
         db = p.get_platform_db()
-        recipients = db.execute("""
-            select customer_id,destination from web_marketing_consent
-            where tenant=? and channel=? and granted=1
-        """, (tenant, channel)).fetchall()
-        for row in recipients:
-            customer = customer_record(tenant, row["customer_id"])
-            address = destination(customer, channel) if customer else ""
-            if not address or address != row["destination"]:
-                continue
+        for row in recipients(tenant,channel,selected):
+            address=row['destination']
             token = secrets.token_urlsafe(24)
             link = ORIGIN + url_for("marketing.unsubscribe", token=token)
             message = f"{salon['business_name']}\n\n{body}\n\nUnsubscribe: {link}"
+            message_id=secrets.token_hex(20)
             db.execute("insert into web_marketing_outbox values (?,?,?,?,?,?,?,?,?,?,null)",
-                       (secrets.token_hex(20), tenant, row["customer_id"], channel, address, subject,
+                       (message_id, tenant, row["customer_id"], channel, address, subject,
                         message, web.digest(token), "queued", p.now_utc_text()))
+            if segment!='all':db.execute('insert into web_marketing_audiences values(?,?,?,?,?)',(message_id,tenant,segment,days,low))
         db.commit()
         return redirect(url_for("marketing.campaigns", tenant=tenant), code=303)
     counts = p.platform_query_all("""
         select channel,status,count(*) as total from web_marketing_outbox
         where tenant=? group by channel,status order by channel,status
     """, (tenant,))
-    return web.page(salon=salon, mode="marketing", counts=counts, team_account=account)
+    return web.page(salon=salon, mode="marketing", counts=counts, team_account=account,segments=SEGMENTS,
+                    audience=segment,days=days,low=low,eligible={channel:len(recipients(tenant,channel,selected)) for channel in CHANNELS})
+
+
+def recipients(tenant,channel,selected=None):
+    rows=p.platform_query_all('''select m.customer_id,m.destination,c.email,c.phone from web_marketing_consent m
+        join cloud_customers c on c.business_account_public_id=m.tenant and c.customer_public_id=m.customer_id
+        where m.tenant=? and m.channel=? and m.granted=1 and c.status='active'
+          and not exists(select 1 from customer_erasures e where e.tenant=m.tenant and e.customer_id=m.customer_id)''',(tenant,channel))
+    return [row for row in rows if (selected is None or row['customer_id'] in selected) and
+            destination(row,channel) and destination(row,channel)==row['destination']]
 
 
 @bp.route("/salon/unsubscribe/<token>", methods=["GET", "POST"])
@@ -174,7 +186,13 @@ def dispatch(limit):
         salon = p.platform_query_one("select * from cloud_business_accounts where business_account_public_id=? and product_type='salon'",
                                      (row["tenant"],))
         status = "suppressed"
+        audience=p.platform_query_one('select * from web_marketing_audiences where message_id=? and tenant=?',(row['message_id'],row['tenant']))
+        matches=True
+        if audience:
+            from marketing_insights import audience_ids
+            matches=row['customer_id'] in audience_ids(row['tenant'],audience['segment'],audience['days'],audience['low'],customer_id=row['customer_id'])
         if (consent and consent["granted"] and customer and p.business_access_state(salon)[0]
+                and matches
                 and consent["destination"] == row["destination"] == destination(customer, row["channel"])):
             try:
                 deliver(row)

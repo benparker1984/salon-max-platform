@@ -1,0 +1,34 @@
+{% extends 'owner_base.html' %}
+{% block content %}
+<section class="panel stack"><h1>Marketing Insights</h1><p>Find customers who may be ready for another course or a return visit. This view belongs only to {{ salon.business_name }}.</p>
+<p class="muted">As of {{ data.as_of[:16]|replace('T',' ') }} UTC. Based on synced records; offline tills may have newer purchases or visits.</p>
+{% for device in devices %}{% if not device.online %}<p class="alert warning">{{ device.terminal_name }} is offline. Last report: {{ device.observed_at or 'not reported' }}.</p>{% endif %}{% endfor %}
+{% if data.unresolved %}<p class="muted">{{ data.unresolved }} historical visit records could not be matched confidently to an active account. Unknown dates are shown as unknown.</p>{% endif %}
+<form method="get" class="row" style="align-items:end;flex-wrap:wrap">
+<label>Group<select name="audience">{% for key,label in segments.items() %}<option value="{{ key }}" {% if segment==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Period in days<input type="number" name="days" min="7" max="365" value="{{ days }}"></label>
+<label>Low-minute threshold<input type="number" name="low" min="1" max="120" value="{{ low }}"></label><button>Update insights</button></form>
+</section>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr))">
+{% for key in ['runout','inactive','unused','low','unknown','no_visits','repeat'] %}<a class="panel" style="text-decoration:none" href="{{ url_for('insights.page',tenant=salon_tenant,audience=key,days=days,low=low) }}"><div class="muted">{{ segments[key] }}</div><div class="metric">{{ data.counts[key] }}</div><div class="muted">{% if key=='low' %}1–{{ low }} minutes{% elif key in ['runout','inactive','unused'] %}{{ days }}+ days{% elif key=='repeat' %}2+ visits in {{ days }} days{% else %}Review history before targeting{% endif %}</div></a>{% endfor %}
+</div>
+<section class="panel stack"><h2>{{ segments[segment] }}</h2>
+{% if segment=='runout' %}<p>Accounts with no minutes, a confirmed course-use record reaching zero at least {{ days }} days ago, and no recorded paid course since. Management deductions and temporary minute reservations do not qualify.</p>
+{% elif segment=='unknown' %}<p>No minutes are available, but the synced history cannot establish when they ran out. These accounts are excluded from the {{ days }}-day used-up group.</p>
+{% elif segment=='no_visits' %}<p>No visit date is available in the synced records. This does not prove the customer has never attended.</p>
+{% elif segment=='unused' %}<p>Customers still have minutes but their last recorded visit was at least {{ days }} days ago.</p>{% endif %}
+<p><strong>{{ total }} customers</strong> · Current marketing permission: <strong>{{ eligible.email }} email</strong>, <strong>{{ eligible.sms }} SMS</strong>.</p>
+<p><a href="{{ url_for('marketing.campaigns',tenant=salon_tenant,audience=segment,days=days,low=low) }}">Create a campaign for this group</a> · <a href="{{ url_for('branding.manage',tenant=salon_tenant) }}">Manage in-app adverts</a></p>
+<p class="muted">Opening a campaign sends nothing. Only customers with matching, current permission for the chosen channel can be queued.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Customer / account</th><th>Minutes</th><th>Last course purchase</th><th>Minutes used up</th><th>Last visit</th><th>Email marketing</th><th>SMS marketing</th></tr></thead><tbody>
+{% for row in rows %}<tr><td><a href="{{ url_for('insights.customer',tenant=salon_tenant,customer_id=row.customer_public_id) }}">{{ row.name }}</a><br><small>{{ row.account or 'No account number' }}</small></td>
+<td>{{ row.minutes if row.balance_known else 'Not synced' }}</td>
+<td>{{ row.last_purchase.strftime('%d %b %Y') if row.last_purchase else 'Not recorded' }}</td>
+<td>{{ row.zero_since.strftime('%d %b %Y') if row.zero_since and row.minutes<=0 else 'Unknown' if row.minutes<=0 else '—' }}{% if row.zero_days is not none and row.minutes<=0 %}<br><small>{{ row.zero_days }} days ago</small>{% endif %}</td>
+<td>{{ row.last_visit.strftime('%d %b %Y') if row.last_visit else 'Not recorded' }}{% if row.visit_days is not none %}<br><small>{{ row.visit_days }} days ago</small>{% endif %}</td>
+<td>{{ row.email_status }}</td><td>{{ row.sms_status }}</td></tr>
+{% else %}<tr><td colspan="7">No customers match this group with the selected settings.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="row">{% if page>1 %}<a href="{{ url_for('insights.page',tenant=salon_tenant,audience=segment,days=days,low=low,page=page-1) }}">Previous</a>{% endif %}<span>Page {{ page }} of {{ pages }}</span>{% if page<pages %}<a href="{{ url_for('insights.page',tenant=salon_tenant,audience=segment,days=days,low=low,page=page+1) }}">Next</a>{% endif %}</div>
+</section>
+{% endblock %}
