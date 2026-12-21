@@ -5,7 +5,9 @@
 <a class="app-button" href="{{ url_for('salon.dashboard',tenant=tenant,section='top-up',_anchor='course-'+featured.offer_id) }}">View course</a></article>
 {% endif %}
 {% for promotion in branding.active_promotions %}
-<article class="promotion"><span class="promotion-label">From your salon</span><h2>{{ promotion.title }}</h2>{% if promotion.body %}<p class="promotion-copy">{{ promotion.body }}</p>{% endif %}
+<article class="promotion{% if promotion.artwork_url %} promotion-with-artwork{% endif %}{% if promotion.artwork_only %} artwork-only{% endif %}">
+{% if promotion.artwork_url %}<div class="promotion-artwork">{% if not promotion.no_link %}<a href="{{ promotion.url }}" aria-label="{{ promotion.artwork_alt or promotion.title }}">{% endif %}<img src="{{ promotion.artwork_url }}" alt="{{ promotion.artwork_alt or promotion.title }}" loading="lazy" decoding="async">{% if not promotion.no_link %}</a>{% endif %}</div>{% endif %}
+{% if not promotion.artwork_only %}<div class="promotion-details"><span class="promotion-label">From your salon</span><h2>{{ promotion.title }}</h2>{% if promotion.body %}<p class="promotion-copy">{{ promotion.body }}</p>{% endif %}
 {% if promotion.offer %}<p>{{ promotion.offer.minutes }} minutes · &pound;{{ '%.2f'|format(promotion.offer.amount / 100) }}</p>{% endif %}
-<a class="app-button" href="{{ promotion.url }}">{{ promotion.button or 'View courses' }}</a></article>
+{% if not promotion.no_link %}<a class="app-button" href="{{ promotion.url }}">{{ promotion.button or 'View courses' }}</a>{% endif %}</div>{% endif %}</article>
 {% endfor %}

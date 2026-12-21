@@ -1,5 +1,6 @@
 import base64
 import io
+import re
 from datetime import datetime, timedelta, timezone
 import pytest
 from test_salon_isolation import platform,tenant,other_tenant,salons
@@ -102,3 +103,60 @@ def test_brand_images_are_scoped_validated_and_removed_references_stop_serving(p
         assert p.platform_query_one('select content from shared_assets where tenant=? and digest=?',(a['business'],digest))
         from customer_branding import foreground
         assert foreground('#ffffff')=='#000000' and foreground('#000000')=='#ffffff'
+
+
+def test_poster_upload_display_only_preservation_and_removal(platform,branded):
+    app,p=platform;a,b=branded;path='/salon/'+a['business']+'/app-branding'
+    png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aT9sAAAAASUVORK5CYII=')
+    choices=dict(promo_0_enabled='yes',promo_0_title='Salon poster',promo_0_body='Hidden caption',
+        promo_0_artwork_alt='Our latest salon offer and its conditions',promo_0_artwork_only='yes',promo_0_no_link='yes')
+    data={**form(platform,a),**choices,'promo_0_artwork':(io.BytesIO(png),'poster.png')}
+    assert a['owner'].post(path,data=data,content_type='multipart/form-data').status_code==303
+    page=a['customer'].get('/salon/'+a['business']+'/')
+    article=re.search(r'<article class="promotion promotion-with-artwork artwork-only">(.*?)</article>',page.text,re.S).group(1)
+    assert '<img ' in article and '<a ' not in article and 'Hidden caption' not in article
+    assert 'Our latest salon offer and its conditions' in article
+    with app.test_request_context():
+        from customer_branding import settings
+        digest=settings(a['business'])['promotions'][0]['artwork']
+    asset='/salon/'+a['business']+'/app-images/'+digest
+    assert app.test_client().get(asset).data==png
+    assert app.test_client().get(asset).headers['Cache-Control']=='no-store'
+    assert app.test_client().get(asset.replace(a['business'],b['business'])).status_code==404
+    assert a['owner'].post(path,data={**form(platform,a),**choices}).status_code==303
+    assert app.test_client().get(asset).data==png
+    assert a['owner'].post(path,data={**form(platform,a),**choices,'promo_0_remove_artwork':'yes','promo_0_artwork_only':''}).status_code==303
+    assert app.test_client().get(asset).status_code==404
+
+
+def test_scheduled_poster_is_owner_preview_only_until_published(platform,branded):
+    app,p=platform;a,b=branded;path='/salon/'+a['business']+'/app-branding'
+    png=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aT9sAAAAASUVORK5CYII=')
+    tomorrow=(datetime.now(timezone.utc).date()+timedelta(days=1)).isoformat()
+    choices=dict(promo_0_enabled='yes',promo_0_title='Future poster',promo_0_start=tomorrow)
+    assert a['owner'].post(path,data={**form(platform,a),**choices,'promo_0_artwork':(io.BytesIO(png),'poster.png')},content_type='multipart/form-data').status_code==303
+    with app.test_request_context():
+        from customer_branding import settings
+        digest=settings(a['business'])['promotions'][0]['artwork']
+    asset='/salon/'+a['business']+'/app-images/'+digest
+    assert app.test_client().get(asset).status_code==404
+    assert a['customer'].get(asset).status_code==404
+    assert b['owner'].get(asset).status_code==404
+    assert a['owner'].get(asset).status_code==200
+    assert 'Future poster' not in a['customer'].get('/salon/'+a['business']+'/').text
+    assert a['owner'].post(path,data={**form(platform,a),**choices,'promo_0_start':'','promo_0_course':'same-course'}).status_code==303
+    page=a['customer'].get('/salon/'+a['business']+'/')
+    article=re.search(r'<article class="promotion promotion-with-artwork">(.*?)</article>',page.text,re.S).group(1)
+    assert '<a href="/salon/'+a['business']+'/customer/top-up#course-same-course"' in article
+    assert '<img ' in article and 'Future poster' in article
+
+
+def test_bad_and_oversized_artwork_are_rejected_atomically(platform,branded):
+    app,p=platform;a,b=branded;path='/salon/'+a['business']+'/app-branding'
+    choices=dict(promo_0_enabled='yes',promo_0_title='Must not publish')
+    for content,name in ((b'<svg onload="bad()"/>','poster.svg'),(b'\x89PNG\r\n\x1a\n'+b'x'*(2*1024*1024),'huge.png')):
+        response=a['owner'].post(path,data={**form(platform,a),**choices,'promo_0_artwork':(io.BytesIO(content),name)},content_type='multipart/form-data')
+        assert response.status_code==200 and b'role="alert"' in response.data
+        with app.app_context():assert not p.platform_query_one('select 1 from customer_app_branding where tenant=?',(a['business'],))
+    response=a['owner'].post(path,data={**form(platform,a),**choices,'promo_0_artwork_only':'yes'})
+    assert b'Upload artwork before choosing' in response.data

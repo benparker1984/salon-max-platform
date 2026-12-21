@@ -24,14 +24,20 @@
 <div class="row">{% for key,label in [('accent','Buttons and accents'),('background','Page background'),('surface','Cards and header')] %}<label style="flex:1">{{ label }}<input type="color" name="{{ key }}" value="{{ branding[key] }}" style="width:100%;height:48px"></label>{% endfor %}</div>
 <h2>Featured course</h2><label>Highlight a current course<select name="featured"><option value="">No featured course</option>{% for offer in offers %}<option value="{{ offer.offer_id }}" {% if branding.featured==offer.offer_id %}selected{% endif %}>{{ offer.title }} · £{{ '%.2f'|format(offer.amount/100) }}</option>{% endfor %}</select></label>
 <p class="muted">Prices and minutes always come from your current course catalogue. Featuring a course does not change its price.</p>
-<h2>Promotion cards</h2><p>Show up to three announcements or offers on the customer's overview and top-up pages. Publishing a card sends no email or push notification. Dates use UTC.</p>
+<h2>Artwork, posters &amp; promotions</h2><p>Upload up to three adverts for the customer's overview and top-up pages. Portrait posters, square artwork and landscape banners display in full without cropping. Publishing sends no email or push notification. Dates use UTC.</p>
 {% for promotion in branding.promotions %}{% set i=loop.index0 %}
 <fieldset class="stack" style="border:1px solid #d1d5db;border-radius:12px;padding:16px"><legend>Promotion {{ loop.index }}</legend>
 <label><input type="checkbox" name="promo_{{ i }}_enabled" value="yes" {% if promotion.enabled %}checked{% endif %} style="width:auto"> Show this promotion</label>
-<label>Title<input name="promo_{{ i }}_title" maxlength="80" value="{{ promotion.title }}"></label>
+<label>Title / artwork name<input name="promo_{{ i }}_title" maxlength="80" value="{{ promotion.title }}"></label>
+<label>Upload artwork · PNG, JPEG or WebP, up to 2 MB<input type="file" name="promo_{{ i }}_artwork" accept="image/png,image/jpeg,image/webp"></label>
+<p class="muted">Export Canva designs or PDF posters as PNG/JPEG first. Artwork prices are part of the image: keep them consistent with your course catalogue when prices change.</p>
+{% if promotion.artwork %}<img src="{{ url_for('branding.image',tenant=salon_tenant,digest=promotion.artwork) }}" alt="Saved artwork for promotion {{ loop.index }}" style="max-width:100%;max-height:320px;object-fit:contain;border-radius:10px"><label><input type="checkbox" name="promo_{{ i }}_remove_artwork" value="yes" style="width:auto"> Remove saved artwork</label>{% endif %}
+<label>Artwork description · for screen readers<textarea name="promo_{{ i }}_artwork_alt" maxlength="500" rows="2" placeholder="Describe the offer, including any important conditions">{{ promotion.artwork_alt or '' }}</textarea></label>
+<label><input type="checkbox" name="promo_{{ i }}_artwork_only" value="yes" {% if promotion.artwork_only %}checked{% endif %} style="width:auto"> Show artwork only, without the extra title and message</label>
 <label>Message<textarea name="promo_{{ i }}_body" maxlength="300" rows="3">{{ promotion.body }}</textarea></label>
 <label>Button label<input name="promo_{{ i }}_button" maxlength="40" value="{{ promotion.button }}" placeholder="View courses"></label>
 <label>Link to<select name="promo_{{ i }}_course"><option value="">This salon's course catalogue</option>{% for offer in offers %}<option value="{{ offer.offer_id }}" {% if promotion.course==offer.offer_id %}selected{% endif %}>{{ offer.title }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="promo_{{ i }}_no_link" value="yes" {% if promotion.no_link %}checked{% endif %} style="width:auto"> Display only · no clickable link or button</label>
 <div class="row"><label style="flex:1">Start date · optional<input type="date" name="promo_{{ i }}_start" value="{{ promotion.start }}"></label><label style="flex:1">End date · optional<input type="date" name="promo_{{ i }}_end" value="{{ promotion.end }}"></label></div>
 </fieldset>{% endfor %}
 <button type="submit">Save app branding and promotions</button>

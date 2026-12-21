@@ -62,5 +62,10 @@ address { font-style: normal; }
 .app-main .danger { background:#ffb4ab; color:#500b06; }
 .app-main footer { font-size:.85rem; border-color:currentColor; }
 .preview-label { font-size:.8rem; text-align:center; }
+.promotion-with-artwork { padding:0; overflow:hidden; }
+.promotion-artwork img { display:block; width:100%; height:auto; }
+.promotion-artwork a { display:block; }
+.promotion-with-artwork .promotion-details { padding:1.5rem; }
+.artwork-only { background:transparent; }
 @media(max-width:42rem) { .app-main { margin:0; border-radius:0; min-height:100dvh; padding:1rem; } .brand-heading { padding:1.25rem; gap:.8rem; } .brand-logo { width:64px; } }
 @media(prefers-reduced-motion:no-preference) { .app-main .app-button:hover,.app-main button:hover { filter:brightness(.94); } }

@@ -19,6 +19,17 @@ future and retired-course cards are omitted. Featured and promoted course prices
 and minutes are read from the current business catalogue. Promotion copy does not
 change pricing: set any actual sale price under Packages first.
 
+Each card can also contain its own PNG/JPEG/WebP artwork (up to 2 MB). Poster
+images retain their full aspect ratio and are never cropped. Artwork-only display
+removes the extra title, message and price block; provide a descriptive alternative
+text for screen readers. Enable display-only to remove all links/buttons, or let
+customers tap the artwork to open the salon's course catalogue/selected course.
+Replace or remove individual images without changing other cards. Export PDF or
+Canva artwork to PNG/JPEG before uploading. Existing images survive text-only saves.
+Unpublished/scheduled artwork is available to its owner for editing; public image
+requests are allowed only while the card is eligible for customer display. Poster
+responses are not cached, so later requests respect disabling or expiration.
+
 Cards appear on customer overview and top-up pages. Buttons only open that
 business's course catalogue; they cannot send customers to another salon or an
 external checkout. Publishing sends no email, SMS or push notifications and
