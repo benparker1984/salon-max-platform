@@ -55,6 +55,36 @@ def test_only_a_paired_same_business_device_can_resolve_identification_without_c
         assert not p.platform_query_one('select 1 from cloud_redemptions where tenant=?',(a['business'],))
 
 
+def test_native_scanner_resolves_actual_customer_card_with_paired_device(platform,salons,tmp_path,monkeypatch):
+    import io,sys
+    from pathlib import Path
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'pi/till-source'))
+    import customer_cards
+    from native_till_app import customer_scan
+    from native_till_app.database import TillRepository
+    app,p=platform;a,b=salons
+    a['customer'].get('/salon/'+a['business']+'/')
+    qr=customer_cards.payload(a['business'],card(platform,a)['code'])
+    repo=TillRepository.__new__(TillRepository);repo.database_path=tmp_path/'scanner.db'
+    with repo.connection() as db:
+        db.execute('create table customers(id integer,cloud_public_id text,is_active integer)')
+        db.execute('insert into customers values(72,?,1)',(a['ids'][0],))
+    headers=a['headers']
+    repo.local_device_identity=lambda:{'business_account_public_id':a['business'],
+        'terminal_device_public_id':headers['X-SalonMax-Device-Id']}
+    repo.current_licence_lease=lambda:{'signed_token':headers['Authorization'].removeprefix('Bearer ')}
+    repo.sync_settings=lambda:{'sync_api_base_url':'https://www.salonmax.co.uk/v1'}
+    class Bridge:
+        def open(self,request,timeout):
+            response=app.test_client().post('/v1/customers/account-card/resolve',
+                data=request.data,headers=dict(request.header_items()))
+            assert response.status_code==200
+            return io.BytesIO(response.data)
+    monkeypatch.setattr(customer_scan,'build_opener',lambda *args:Bridge())
+    public_id=customer_scan.resolve_card(repo,qr)
+    assert public_id==a['ids'][0] and customer_scan.local_customer(repo,public_id)==72
+
+
 def test_replacing_qr_revokes_previous_copy_and_keeps_account_and_balance(platform,salons):
     import customer_cards
     app,p=platform;a,b=salons;base='/salon/'+a['business']

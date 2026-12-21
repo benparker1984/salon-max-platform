@@ -87,6 +87,7 @@ except ImportError:
         QSvgRenderer = None
 
 from .database import TillRepository, TillSessionContext, default_database_path
+from .customer_scan import ScanError, local_customer, resolve_card, scan_context
 from .styles import APP_STYLESHEET
 
 
@@ -3571,6 +3572,96 @@ class CustomerSummaryPage(QWidget):
             self.load_customer(self.customer_id)
 
 
+class CustomerScanDialog(QDialog):
+    """Keyboard-wedge QR scanners submit with Enter; network work stays off Qt."""
+    def __init__(self, repo, current_session, parent=None):
+        super().__init__(parent)
+        self.repo, self.current_session = repo, current_session
+        self.context = scan_context(repo, current_session())
+        self.customer_id = None
+        self.customer_public_id = None
+        self.future = None
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.setWindowTitle("Scan customer QR")
+        self.setMinimumWidth(520)
+        layout = QVBoxLayout(self)
+        self.status = QLabel("Scan the customer's account QR from their phone.\nThe scanner should send Enter after the QR.")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        self.input = QLineEdit()
+        self.input.setMaxLength(1000)
+        self.input.setPlaceholderText("Ready to scan…")
+        self.input.returnPressed.connect(self.scan)
+        layout.addWidget(self.input)
+        row = QHBoxLayout()
+        self.lookup = QPushButton("Open account")
+        self.lookup.setAutoDefault(False)
+        self.lookup.clicked.connect(self.scan)
+        row.addWidget(self.lookup)
+        cancel = QPushButton("Cancel")
+        cancel.setAutoDefault(False)
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        layout.addLayout(row)
+        self.timer = QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self.poll)
+        self.timer.start()
+        self.finished.connect(self.cleanup)
+        self.input.setFocus()
+
+    def valid_session(self):
+        if scan_context(self.repo, self.current_session()) != self.context:
+            raise ScanError("Your staff session has changed. Close this window and sign in again.")
+
+    def scan(self):
+        if self.future is not None:
+            return
+        try:
+            self.valid_session()
+        except ScanError as exc:
+            self.status.setText(str(exc))
+            return
+        raw = self.input.text().strip()
+        self.input.clear()
+        if not raw:
+            self.input.setFocus()
+            return
+        self.input.setEnabled(False)
+        self.lookup.setEnabled(False)
+        self.status.setText("Checking customer card…")
+        self.future = self.pool.submit(resolve_card, self.repo, raw, fetch_customer_state)
+
+    def poll(self):
+        try:
+            self.valid_session()
+        except ScanError:
+            self.reject()
+            return
+        if self.future is None or not self.future.done():
+            return
+        future, self.future = self.future, None
+        try:
+            public_id = future.result()
+            self.valid_session()
+            self.customer_id = local_customer(self.repo, public_id)
+            self.customer_public_id = public_id
+        except Exception as exc:
+            self.status.setText(str(exc) if isinstance(exc, ScanError) else "Unable to open this account. Try again or search manually.")
+            self.input.setEnabled(True)
+            self.lookup.setEnabled(True)
+            self.input.setFocus()
+            return
+        self.accept()
+
+    def cleanup(self, _result):
+        self.timer.stop()
+        self.input.clear()
+        if self.future is not None:
+            self.future.cancel()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
 class CustomerSearchPage(QWidget):
     def __init__(
         self,
@@ -3635,6 +3726,9 @@ class CustomerSearchPage(QWidget):
         search_button = QPushButton("Search")
         search_button.clicked.connect(self.refresh)
         name_row.addWidget(search_button)
+        self.scan_button = QPushButton("Scan customer QR")
+        self.scan_button.clicked.connect(self.scan_customer)
+        name_row.addWidget(self.scan_button)
         search_layout.addLayout(name_row)
         outer.addWidget(search_card)
 
@@ -3671,6 +3765,20 @@ class CustomerSearchPage(QWidget):
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
             self.list_widget.addItem(item)
+
+    def scan_customer(self):
+        try:
+            context = scan_context(self.repo, self.session)
+            dialog = CustomerScanDialog(self.repo, lambda: self.session, self)
+            if dialog.exec() != QDialog.DialogCode.Accepted or dialog.customer_id is None:
+                return
+            if scan_context(self.repo, self.session) != context:
+                raise ScanError("Your staff session has changed. Scan the card again.")
+            if local_customer(self.repo, dialog.customer_public_id) != dialog.customer_id:
+                raise ScanError("This customer account has changed. Scan the card again.")
+            self.on_open_customer(dialog.customer_id)
+        except ScanError as exc:
+            QMessageBox.information(self, "Customer QR", str(exc))
 
     def create_customer(self):
         dialog = CreateCustomerDialog(self.repo, self)
