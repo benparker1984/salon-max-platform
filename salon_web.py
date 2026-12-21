@@ -839,6 +839,7 @@ def dashboard(tenant, section):
     history = []
     sessions = []
     details = None
+    account_card = None
     if account["role"] == "customer":
         profile = p.platform_query_one("""
             select full_name,address_line,town,postcode,phone,requested_at,linked_at
@@ -865,6 +866,9 @@ def dashboard(tenant, section):
             "account_number": row["account_number"] or row["customer_number"],
         }
         customer_id = account["customer_id"]
+        if not section:
+            from customer_cards import card_for
+            account_card=card_for(tenant,account)
         if section == "history":
             history = p.platform_query_all("""
                 select created_at, entry_type, delta_minutes, minutes_after
@@ -880,7 +884,7 @@ def dashboard(tenant, section):
         order by o.paid_at desc, o.order_id limit 50
     """, (tenant, account["customer_id"])) if section == "top-up" else []
     return page(salon=salon, mode="dashboard", account=account, minutes=minutes, history=history, sessions=sessions,
-                customer_section=section, details=details, busyness=customer_busyness(tenant) if details and not section else [], course_orders=course_orders, offers=offers(tenant) if section == "top-up" else [],
+                customer_section=section, details=details, account_card=account_card,busyness=customer_busyness(tenant) if details and not section else [], course_orders=course_orders, offers=offers(tenant) if section == "top-up" else [],
                 checkout_enabled=section == "top-up" and configured(tenant))
 
 

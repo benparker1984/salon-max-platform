@@ -27,6 +27,7 @@ import cloud_office
 import remote_maintenance
 import customer_branding
 import marketing_insights
+import customer_cards
 from commercial import bp as commercial_bp
 
 app = provider.app
@@ -46,6 +47,7 @@ app.register_blueprint(cloud_office.bp)
 app.register_blueprint(remote_maintenance.bp)
 app.register_blueprint(customer_branding.bp)
 app.register_blueprint(marketing_insights.bp)
+app.register_blueprint(customer_cards.bp)
 cloud_office.install_helpers()
 app.context_processor(updates.template_context)
 app.config.update(MAX_CONTENT_LENGTH=10 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
@@ -77,6 +79,7 @@ def initialise():
             updates.init_schema()
             replication.init_schema()
             customer_privacy.init_schema()
+            customer_cards.init_schema()
             backoffice_relay.init_schema()
             cloud_office.init_schema()
             remote_maintenance.init_schema()
@@ -165,7 +168,7 @@ app.view_functions['dashboard'] = lambda: redirect(url_for('salonmax_owner_conso
 def healthz():
     row = provider.platform_query_one('select count(*) as count from platform_recovery_runs')
     return jsonify(ok=True, product='salon-max-platform', database='postgres' if storage.postgres() else 'sqlite',
-                   release='salon-web-v32', recovery_applied=bool(row['count']))
+                   release='salon-web-v33', recovery_applied=bool(row['count']))
 
 
 @app.get('/.well-known/apple-app-site-association')

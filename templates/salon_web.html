@@ -240,6 +240,15 @@
 <a href="{{ url_for('salon.dashboard', tenant=tenant, section='top-up') }}" {% if customer_section == 'top-up' %}aria-current="page"{% endif %}>Top up now</a>
 <a href="{{ url_for('salon.dashboard', tenant=tenant, section='history') }}" {% if customer_section == 'history' %}aria-current="page"{% endif %}>Tanning history</a>
 </nav>
+{% if not customer_section and account_card %}<section data-live-region="account-card" id="my-account-card" class="account-card">
+<details><summary><strong>My account card</strong><span>Account {{ account_card.number or 'number pending' }} · Tap to show QR</span></summary>
+<div class="account-card-content"><h2>{{ salon.business_name }}</h2><p class="account-card-number">{{ account_card.number or 'Account number not assigned yet' }}</p>
+<img class="account-card-qr" src="{{ url_for('customer_cards.image',tenant=tenant,v=account_card.revision) }}" alt="Your personal salon account QR code" width="280" height="280" loading="lazy">
+<p>Show this to your salon for account identification. Keep it private. It does not authorise payments or tanning sessions.</p>
+<details><summary>Replace my QR code</summary><form method="post" action="{{ url_for('customer_cards.replace',tenant=tenant) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><label><input class="checkbox" type="checkbox" name="confirm" value="replace" required> Invalidate my old QR code and issue a replacement.</label><button>Replace QR code</button></form></details>
+</div></details>
+{% for message in get_flashed_messages(category_filter=['account-card']) %}<p role="status">{{ message }}</p>{% endfor %}
+</section>{% endif %}
 <div data-live-region="promotions">{% if not customer_section or customer_section == 'top-up' %}{% include 'customer_promotions.html' %}{% endif %}</div>
 <div data-live-region="busyness">{% if busyness %}
 <h2>How busy is my salon?</h2><ul>{% for site, colour, label in busyness %}

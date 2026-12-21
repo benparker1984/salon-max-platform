@@ -32,3 +32,22 @@ for (const dirty of [false, true]) test(`relay refresh preserves drafts=${dirty}
   assert.equal(replacements,dirty?0:1);
   assert.equal(status.textContent,dirty?'Your unsaved details have been kept.':'');
 });
+
+for (const dirty of [false,true]) test(`open account card refreshes its QR while preserving drafts=${dirty}`,async()=>{
+  let refresh,replacements=0;
+  const status={textContent:''},currentDetails=[{open:true},{open:true}],freshDetails=[{open:false},{open:false}];
+  const fresh={querySelectorAll:()=>freshDetails};
+  const region={dataset:{liveRegion:'account-card',liveDirty:dirty?'true':''},querySelectorAll:()=>currentDetails,
+    querySelector:()=>currentDetails[0],isEqualNode:()=>false,contains:()=>false,replaceWith:()=>replacements++};
+  const main={dataset:{privacyRevision:'same',liveCustomer:'true'},addEventListener:()=>{},querySelector:()=>status,querySelectorAll:()=>[region]};
+  const next={querySelector:selector=>selector.startsWith('[data-live-region=')?fresh:{dataset:{privacyRevision:'same'}}};
+  const context={URL,AbortController,setTimeout,clearTimeout,CustomEvent:class{},
+    location:{href:'https://example.test/salon/own/',origin:'https://example.test',assign:()=>{},reload:()=>{}},
+    document:{hidden:false,activeElement:{},querySelector:()=>main,importNode:x=>x,addEventListener:()=>{},dispatchEvent:()=>{}},
+    DOMParser:class{parseFromString(){return next;}},addEventListener:()=>{},setInterval:fn=>{refresh=fn;},
+    fetch:async()=>({ok:true,status:200,redirected:false,headers:new Map(),text:async()=>'<html>new QR revision</html>'})};
+  vm.runInNewContext(source,context);await refresh();
+  assert.equal(replacements,dirty?0:1);
+  assert.deepEqual(freshDetails,[{open:true},{open:true}]);
+  assert.equal(status.textContent,dirty?'Your unsaved details have been kept.':'');
+});

@@ -57,8 +57,15 @@
       let editing = false;
       main.querySelectorAll('[data-live-region]').forEach(region => {
         const fresh = next.querySelector(`[data-live-region="${region.dataset.liveRegion}"]`);
+        const accountCard = region.dataset.liveRegion === 'account-card';
+        if (accountCard && fresh) {
+          const details = fresh.querySelectorAll('details');
+          region.querySelectorAll('details').forEach((item, index) => {
+            if (details[index]) details[index].open = item.open;
+          });
+        }
         if (!fresh || region.isEqualNode(fresh)) return;
-        if (region.dataset.liveDirty || region.contains(document.activeElement) || region.querySelector('details[open]')) {
+        if (region.dataset.liveDirty || region.contains(document.activeElement) || (!accountCard && region.querySelector('details[open]'))) {
           editing = true;
           return;
         }
