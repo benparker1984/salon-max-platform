@@ -124,6 +124,7 @@ def audience_ids(tenant,segment,days,low,customer_id=None):
 def page(tenant):
     import backoffice
     import remote_maintenance
+    from customer_privacy import revision
     salon=web.tenant_record(tenant);web.member(tenant,{'owner'})
     segment,days,low=parameters(request.args);data=snapshot(tenant,days,low)
     selected=[row for row in data['rows'] if segment in row['groups']]
@@ -135,7 +136,7 @@ def page(tenant):
     if not address:abort(404)
     response=make_response(render_template('marketing_insights.html',salon=salon,sections=backoffice.SECTIONS,slug=address.lstrip('/'),
         csrf=session.setdefault('salon_csrf',secrets.token_urlsafe(32)),segments=SEGMENTS,segment=segment,days=days,low=low,
-        data=data,rows=selected[(current-1)*50:current*50],total=len(selected),page=current,pages=pages,
+        data=data,privacy_revision=revision(tenant),rows=selected[(current-1)*50:current*50],total=len(selected),page=current,pages=pages,
         eligible={channel:sum(row[channel+'_eligible'] for row in selected) for channel in ('email','sms')},
         devices=remote_maintenance.status_rows(tenant)))
     response.headers['Cache-Control']='no-store, private';return response

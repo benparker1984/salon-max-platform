@@ -75,6 +75,9 @@ def test_owner_only_insights_customer_links_and_read_only_behavior(platform,insi
     with app.app_context():before=p.platform_query_one('select count(*) as n from cloud_customer_minute_ledger where business_account_public_id=?',(d['business'],))['n']
     page=d['owner'].get(path)
     assert page.status_code==200 and page.headers['Cache-Control']=='no-store, private'
+    with app.app_context():
+        from customer_privacy import revision
+        assert ('data-privacy-revision="'+revision(d['business'])+'"').encode() in page.data
     assert b'Lapsed' in page.data and b'ForeignCanary' not in page.data
     assert b'Management deductions and temporary minute reservations do not qualify' in page.data
     assert app.test_client().get(path).status_code==403
