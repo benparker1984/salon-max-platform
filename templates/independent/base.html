@@ -165,6 +165,7 @@
             <a href="{{ url_for('packages') }}">Packages</a>
             <a data-course-orders href="{{ url_for('course_orders.index',awaiting=False) }}">Course Orders</a>
             <a data-awaiting-payments href="{{ url_for('course_orders.index',awaiting=True) }}">Awaiting Payments</a>
+            <a data-stripe-payments href="{{ url_for('cloud_office.page',slug=cloud_office.slug,path='payments') }}">Payments</a>
             <a href="{{ url_for('store') }}">Store</a>
             <a href="{{ url_for('transactions') }}">Transactions</a>
             <a href="{{ url_for('till_sessions') }}">Till Sessions</a>

@@ -529,7 +529,12 @@ def test_signed_payment_and_consent_withdrawal(platform, tenant, monkeypatch):
     assert browser.get(f"/salon/{business}/access").status_code == 200
     assert browser.get(f"/salon/{business}/offers").status_code == 403
     assert browser.get(f"/salon/{business}/marketing").status_code == 403
-    event = {"account": "acct_test", "type": "checkout.session.completed", "data": {"object": {
+    with app.app_context():
+        p.platform_execute('''insert into web_payment_sessions
+            (order_id,tenant,customer_id,attempt_key,title,session_id,updated_at)
+            values (?,?,?,?,?,?,?)''',(order,business,customer,uuid.uuid4().hex,'Fixture','cs_test_'+order,p.now_utc_text()))
+    event = {"account": "acct_test", "livemode":False,"type": "checkout.session.completed", "data": {"object": {
+        "id":"cs_test_"+order,"mode":"payment","payment_intent":"pi_fixture",
         "amount_total": 1000, "currency": "gbp", "payment_status": "paid", "metadata": {"order_id": order}
     }}}
     raw = json.dumps(event).encode()

@@ -1,0 +1,34 @@
+{% extends payments_base %}
+{% block content %}
+<section class="panel">
+<h1>Payments</h1>
+<h2>{{ payments_salon.business_name }}</h2>
+<p>Connect this business's own Stripe account to accept online course payments. Payments go directly to this business.</p>
+{% for message in get_flashed_messages(category_filter=['stripe-connect']) %}<p role="status">{{ message }}</p>{% endfor %}
+{% if not payments.platform_ready %}
+<p role="status"><strong>Online payment setup is not available yet.</strong> Salon Max support is completing the platform setup. You can continue taking payment at the salon.</p>
+<button disabled>Connect Stripe</button>
+{% elif not payments.connected %}
+<p><strong>No Stripe account connected</strong></p>
+<form method="post" action="{{ url_for('stripe_connect.start',tenant=payments_tenant) }}">
+<input type="hidden" name="csrf" value="{{ payments_csrf }}">
+<p>You will choose and authorise your business's Stripe account on Stripe. Only the business owner can make this connection.</p>
+<button>Connect Stripe</button></form>
+{% else %}
+<p><strong>{{ payments.display_name }}</strong> · {{ payments.account_id }}</p>
+<p>Status: <strong>{{ {'ready':'Ready','needs_attention':'Action required in Stripe','unavailable':'Could not verify account'}.get(payments.state,'Not connected') }}</strong></p>
+<p>{{ 'Online checkout enabled' if payments.enabled else 'Online checkout disabled — payment testing must be completed before activation.' }}</p>
+<p><a href="https://dashboard.stripe.com/{{ payments.account_id }}" target="_blank" rel="noopener noreferrer">Open Stripe Dashboard</a></p>
+<p>Use Stripe to review account requirements, bank details, payouts, refunds and disputes.</p>
+<form method="post" action="{{ url_for('stripe_connect.refresh',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}"><button>Refresh Stripe status</button></form>
+<details><summary>Disconnect Stripe</summary>
+<p>This stops new online payments. Your existing orders and minute records are retained.</p>
+<form method="post" action="{{ url_for('stripe_connect.disconnect',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}">
+<label><input type="checkbox" name="confirm" value="disconnect" required> Disconnect this business from Stripe</label><button>Disconnect Stripe</button></form></details>
+{% endif %}
+{% if payments.mode == 'test' %}<p class="muted">Test environment · no real payments.</p>{% endif %}
+</section>
+{% if payments_base == 'stripe_payments_shell.html' %}
+<form method="post" action="{{ url_for('stripe_connect.end_access',tenant=payments_tenant) }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}"><button>Finish and end owner access</button></form>
+{% endif %}
+{% endblock %}

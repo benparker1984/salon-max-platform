@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import time
+import stripe
 from decimal import Decimal
 from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
@@ -49,6 +50,14 @@ def init_schema():
             source text not null, payment_method text not null, confirmed_at text not null,
             primary key(tenant,order_id)
         );
+        create table if not exists web_payment_sessions (
+            order_id text primary key references web_orders(order_id) on delete cascade,
+            tenant text not null, customer_id text not null, attempt_key text not null,
+            title text not null, session_id text unique, checkout_url text,
+            state text not null default 'pending', live integer not null default 0,
+            payment_intent text, updated_at text not null,
+            unique(tenant,customer_id,attempt_key)
+        );
     """)
     columns = {row["name"] for row in db.execute("select * from pragma_table_info('web_offers')")}
     if "validity_days" not in columns:
@@ -60,12 +69,40 @@ def init_schema():
 
 
 def stripe_account(tenant):
-    return json.loads(os.environ.get("SALONMAX_STRIPE_ACCOUNTS", "{}")).get(tenant)
+    from stripe_connect import checkout_account
+    return checkout_account(tenant)
+
+
+def legacy_stripe_account(tenant):
+    """Inspection only: legacy environment maps cannot enable checkout."""
+    try:
+        accounts = json.loads(os.environ.get("SALONMAX_STRIPE_ACCOUNTS", "{}"))
+        value = accounts.get(tenant) if isinstance(accounts, dict) else None
+        return value if isinstance(value, str) and re.fullmatch(r'acct_[A-Za-z0-9]+', value) else None
+    except ValueError:
+        return None
 
 
 def configured(tenant):
-    return bool(stripe_account(tenant) and os.environ.get("SALONMAX_STRIPE_SECRET_KEY")
-                and os.environ.get("SALONMAX_STRIPE_WEBHOOK_SECRET"))
+    secret=os.environ.get('SALONMAX_STRIPE_SECRET_KEY','')
+    allowed = (secret.startswith(('sk_live_','rk_live_')) and os.environ.get('SALONMAX_STRIPE_LIVE_ENABLED')=='1')
+    if secret.startswith(('sk_test_','rk_test_')):
+        try:
+            tenants=json.loads(os.environ.get('SALONMAX_STRIPE_TEST_TENANTS','[]'))
+            allowed=isinstance(tenants,list) and tenant in tenants
+        except (ValueError,TypeError):allowed=False
+    return bool(allowed and stripe_account(tenant) and os.environ.get('SALONMAX_STRIPE_WEBHOOK_SECRET'))
+
+
+def payment_state(order):
+    if order.get('online_state') == 'refund_review':
+        return 'Refund — salon review required'
+    if order['paid_at']:
+        return 'Paid'
+    return {'pending': 'Awaiting online payment', 'processing': 'Payment processing',
+            'expired': 'Checkout expired — no minutes added',
+            'failed': 'Payment failed — no minutes added'}.get(order.get('online_state'),
+                                                             'Awaiting payment at salon')
 
 
 def offers(tenant):
@@ -258,33 +295,66 @@ def buy(tenant):
         """, (order_id, tenant, customer["customer_public_id"], offer["offer_id"], offer["minutes"], offer["amount"]))
         flash("Course requested. Pay at the salon. Your minutes will appear after the salon confirms payment.", "course-order")
         return redirect(url_for("salon.dashboard", tenant=tenant, section="top-up"), code=303)
-    p.platform_execute("""
-        insert into web_orders (order_id,tenant,customer_id,stripe_account,offer_id,minutes,amount)
-        values (?,?,?,?,?,?,?)
-    """, (order_id, tenant, customer["customer_public_id"], connected, offer["offer_id"], offer["minutes"], offer["amount"]))
+    attempt = request.form.get('purchase_key', '')
+    if not re.fullmatch(r'[a-f0-9]{48}', attempt):
+        abort(400, 'Refresh the course page before starting payment.')
+    db = p.get_platform_db()
+    if postgres():
+        db.raw.execute('select pg_advisory_xact_lock(hashtextextended(%s,0))', (tenant,))
+    saved = db.execute('''select o.*,s.title,s.session_id,s.checkout_url,s.state,s.live
+        from web_payment_sessions s join web_orders o on o.order_id=s.order_id
+        where s.tenant=? and s.customer_id=? and s.attempt_key=?''',
+        (tenant, customer['customer_public_id'], attempt)).fetchone()
+    if saved:
+        if saved['offer_id'] != offer['offer_id']:
+            abort(409, 'Refresh the course page before choosing a different course.')
+        if saved['paid_at']:
+            db.commit()
+            return redirect(url_for('salon.dashboard',tenant=tenant,section='top-up'),code=303)
+        if saved['state'] in {'expired','failed','refund_review'}:
+            abort(409, 'This checkout is closed. Refresh the course page to start again.')
+        if saved['checkout_url']:
+            db.commit()
+            return redirect(saved['checkout_url'], code=303)
+        order_id, connected = saved['order_id'], saved['stripe_account']
+        amount, title = saved['amount'], saved['title']
+    else:
+        amount, title = offer['amount'], offer['title']
+        db.execute('''insert into web_orders
+            (order_id,tenant,customer_id,stripe_account,offer_id,minutes,amount) values (?,?,?,?,?,?,?)''',
+            (order_id,tenant,customer['customer_public_id'],connected,offer['offer_id'],offer['minutes'],amount))
+        db.execute('''insert into web_payment_sessions
+            (order_id,tenant,customer_id,attempt_key,title,live,updated_at) values (?,?,?,?,?,?,?)''',
+            (order_id,tenant,customer['customer_public_id'],attempt,title,int(secret.startswith(('sk_live_','rk_live_'))),p.now_utc_text()))
+    db.commit()
     portal = "https://www.salonmax.co.uk" + url_for("salon.dashboard", tenant=tenant)
     params = {
         "mode": "payment",
-        "payment_method_types[0]": "card",
-        "success_url": portal + "?checkout=returned",
-        "cancel_url": "https://www.salonmax.co.uk" + url_for("salon.dashboard", tenant=tenant, section="top-up"),
+        "success_url": "https://www.salonmax.co.uk" + url_for("salon.dashboard", tenant=tenant, section="top-up") + "?checkout=returned",
+        "cancel_url": "https://www.salonmax.co.uk" + url_for("salon.dashboard", tenant=tenant, section="top-up") + "?checkout=cancelled",
         "metadata[order_id]": order_id,
+        "payment_intent_data[metadata][order_id]": order_id,
         "line_items[0][quantity]": 1,
         "line_items[0][price_data][currency]": "gbp",
-        "line_items[0][price_data][unit_amount]": offer["amount"],
-        "line_items[0][price_data][product_data][name]": offer["title"],
+        "line_items[0][price_data][unit_amount]": amount,
+        "line_items[0][price_data][product_data][name]": title,
     }
     stripe_request = Request("https://api.stripe.com/v1/checkout/sessions", urlencode(params).encode(),
                              headers={"Authorization": f"Bearer {secret}", "Stripe-Account": connected,
                                       "Idempotency-Key": order_id})
     try:
         with urlopen(stripe_request, timeout=10) as response:
-            destination = json.load(response)["url"]
+            created = json.load(response)
+            destination, session_id = created['url'], created['id']
     except (URLError, TimeoutError, KeyError, ValueError):
         abort(502, "Checkout is temporarily unavailable.")
     parsed = urlsplit(destination)
-    if parsed.scheme != "https" or parsed.netloc != "checkout.stripe.com":
+    if (parsed.scheme != "https" or parsed.netloc != "checkout.stripe.com"
+            or not isinstance(session_id,str) or not re.fullmatch(r'cs_[A-Za-z0-9_]+',session_id)):
         abort(502)
+    p.platform_execute('''update web_payment_sessions set session_id=?,checkout_url=?,updated_at=?
+        where order_id=? and (session_id is null or session_id=?)''',
+        (session_id,destination,p.now_utc_text(),order_id,session_id))
     return redirect(destination, code=303)
 
 
@@ -292,37 +362,69 @@ def verified_event():
     secret = os.environ.get("SALONMAX_STRIPE_WEBHOOK_SECRET")
     if not secret:
         abort(503)
-    body = request.get_data()
-    pieces = [part.strip().split("=", 1) for part in request.headers.get("Stripe-Signature", "").split(",")]
-    values = [(pair[0], pair[1]) for pair in pieces if len(pair) == 2]
-    timestamp = next((value for key, value in values if key == "t"), "")
-    if not timestamp.isascii() or not timestamp.isdigit() or len(timestamp) > 12 or abs(time.time() - int(timestamp)) > 300:
+    try:
+        event = stripe.Webhook.construct_event(request.get_data(),request.headers.get('Stripe-Signature',''),secret,tolerance=300).to_dict()
+    except (ValueError,stripe.SignatureVerificationError):abort(400)
+    if not isinstance(event,dict) or not isinstance(event.get('type'),str):
         abort(400)
-    signature = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(value.encode(), signature.encode()) for key, value in values if key == "v1"):
-        abort(400)
-    return request.get_json()
+    return event
 
 
 @bp.post("/salon/payments/webhook")
 def webhook():
     event = verified_event()
-    if event["type"] not in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
+    supported = {'checkout.session.completed','checkout.session.async_payment_succeeded',
+                 'checkout.session.async_payment_failed','checkout.session.expired','charge.refunded'}
+    if event["type"] not in supported:
         return "", 204
-    checkout = event["data"]["object"]
+    checkout = (event.get('data') or {}).get('object')
+    if not isinstance(checkout,dict):abort(400)
     order_id = (checkout.get("metadata") or {}).get("order_id")
-    if not order_id or checkout.get("payment_status") != "paid":
-        return "", 204
     db = p.get_platform_db()
+    if event['type']=='charge.refunded' and not order_id and isinstance(checkout.get('payment_intent'),str):
+        matched=db.execute('''select s.order_id from web_payment_sessions s join web_orders o
+            on o.order_id=s.order_id where s.payment_intent=? and o.stripe_account=?''',
+            (checkout['payment_intent'],event.get('account'))).fetchone()
+        order_id=matched['order_id'] if matched else None
+    if not isinstance(order_id,str):
+        return "", 204
     order = db.execute("select * from web_orders where order_id=?", (order_id,)).fetchone()
     if not order:
         return "", 204
     if not order["stripe_account"]:
         abort(400)
-    if (checkout.get("currency") != "gbp" or checkout.get("amount_total") != order["amount"]
-            or event.get("account") != order["stripe_account"]):
+    payment = db.execute('select * from web_payment_sessions where order_id=?',(order_id,)).fetchone()
+    if (not payment or event.get('account') != order['stripe_account']
+            or type(event.get('livemode')) is not bool or event['livemode'] != bool(payment['live'])):
         abort(400)
-    credit_order(db, order)
+    if event['type']=='charge.refunded':
+        if not payment['payment_intent'] or checkout.get('payment_intent')!=payment['payment_intent']:
+            abort(400)
+        db.execute("update web_payment_sessions set state='refund_review',updated_at=? where order_id=?",
+                   (p.now_utc_text(),order_id));db.commit()
+        return '',204
+    if checkout.get('id') != payment['session_id'] or checkout.get('mode') != 'payment':
+        abort(400)
+    if event['type'] in {'checkout.session.expired','checkout.session.async_payment_failed'}:
+        state='expired' if event['type']=='checkout.session.expired' else 'failed'
+        db.execute('''update web_payment_sessions set state=?,updated_at=? where order_id=?
+            and not exists(select 1 from web_orders where order_id=? and paid_at is not null)''',
+            (state,p.now_utc_text(),order_id,order_id));db.commit()
+        return '',204
+    if checkout.get('payment_status') != 'paid':
+        db.execute("update web_payment_sessions set state='processing',updated_at=? where order_id=? and state='pending'",
+                   (p.now_utc_text(),order_id));db.commit()
+        return '',204
+    if (checkout.get("currency") != "gbp" or checkout.get("amount_total") != order["amount"]
+            or event.get("account") != order["stripe_account"]
+            or not isinstance(checkout.get('payment_intent'),str)
+            or not re.fullmatch(r'pi_[A-Za-z0-9]+',checkout['payment_intent'])):
+        abort(400)
+    if payment['state']=='refund_review':
+        return '',204
+    credit_order(db, order, payment_audit={'actor':'stripe','source':'stripe-webhook','payment_method':'online card'},commit=False)
+    db.execute("update web_payment_sessions set state='paid',payment_intent=?,updated_at=? where order_id=? and state!='refund_review'",
+               (checkout.get('payment_intent'),p.now_utc_text(),order_id));db.commit()
     return "", 204
 
 
@@ -359,9 +461,10 @@ def credit_order(db, order, payment_audit=None, *, commit=True):
 
 
 def order_rows(tenant, status="all"):
-    condition = "and o.paid_at is null" if status == "awaiting" else "and o.paid_at is not null" if status == "paid" else ""
-    return p.platform_query_all("""
-        select o.order_id,o.customer_id,o.offer_id,o.minutes,o.amount,o.paid_at,
+    condition = "and o.paid_at is null and (o.stripe_account='' or s.state in ('pending','processing'))" if status == "awaiting" else "and o.paid_at is not null" if status == "paid" else ""
+    rows = p.platform_query_all("""
+        select o.order_id,o.customer_id,o.offer_id,o.minutes,o.amount,o.paid_at,o.stripe_account,
+               s.state as online_state,
                c.customer_number,c.account_number,c.first_name,c.last_name,c.status as customer_status,
                coalesce(w.title,'Tanning course') as title,
                coalesce(a.payment_method,'') as payment_method
@@ -369,9 +472,11 @@ def order_rows(tenant, status="all"):
           on c.business_account_public_id=o.tenant and c.customer_public_id=o.customer_id
         left join web_offers w on w.tenant=o.tenant and w.offer_id=o.offer_id
         left join web_order_payment_audit a on a.tenant=o.tenant and a.order_id=o.order_id
-        where o.tenant=? and o.stripe_account='' """ + condition + """
+        left join web_payment_sessions s on s.order_id=o.order_id and s.tenant=o.tenant
+        where o.tenant=? """ + condition + """
         order by case when o.paid_at is null then 0 else 1 end,o.paid_at desc,o.order_id limit 500
     """, (tenant,))
+    return [dict(row, payment_status=payment_state(dict(row)), online_payment=bool(row['stripe_account'])) for row in rows]
 
 
 @bp.route('/salon/<tenant>/course-orders',methods=['GET','POST'])

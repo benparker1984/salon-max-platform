@@ -11,6 +11,7 @@ module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 def application(tmp_path,transport):
     (tmp_path/'base.html').write_text('<nav>Existing back office controls</nav>{% block content %}{% endblock %}')
     (tmp_path/'course_orders.html').write_text((ROOT/'pi/course_orders.html').read_text(encoding='utf-8'),encoding='utf-8')
+    (tmp_path/'stripe_payments_local.html').write_text((ROOT/'pi/stripe_payments_local.html').read_text(encoding='utf-8'),encoding='utf-8')
     app=Flask(__name__,template_folder=str(tmp_path));app.secret_key='isolated-test-only';app.config['TESTING']=True
     module.install(app,lambda:None,transport=transport)
     return app
@@ -51,6 +52,30 @@ def test_unavailable_orders_do_not_claim_empty_or_paid(tmp_path):
     response=client.get('/awaiting-payments')
     assert b'Course orders are unavailable' in response.data
     assert b'No orders awaiting payment' not in response.data
+
+
+def test_local_stripe_settings_requires_csrf_and_does_not_expose_owner_pin(tmp_path):
+    calls=[]
+    def transport(path,body):
+        calls.append((path,body))
+        if body is None:return {'payments':{'platform_ready':True,'connected':False}}
+        return {'tenant':'salon-a','url':'https://www.salonmax.co.uk/salon/salon-a/payments/device-entry?token=fixture'}
+    client=application(tmp_path,transport).test_client()
+    page=client.get('/payments');assert page.status_code==200 and b'Connect Stripe' in page.data
+    assert client.post('/payments/manage',data={'pin_code':'1234'}).status_code==400
+    with client.session_transaction() as state:csrf=state['stripe_payments_csrf']
+    response=client.post('/payments/manage',data={'csrf':csrf,'pin_code':'1234'})
+    assert response.status_code==303 and response.location.startswith('https://www.salonmax.co.uk/salon/salon-a/')
+    assert b'1234' not in response.data and calls[-1][1]['pin_code']=='1234'
+
+
+def test_local_stripe_settings_rejects_untrusted_redirect(tmp_path):
+    def transport(path,body):
+        return {'payments':{'platform_ready':True,'connected':False}} if body is None else {'tenant':'salon-a','url':'https://evil.test/'}
+    client=application(tmp_path,transport).test_client();client.get('/payments')
+    with client.session_transaction() as state:csrf=state['stripe_payments_csrf']
+    response=client.post('/payments/manage',data={'csrf':csrf,'pin_code':'1234'},follow_redirects=True)
+    assert response.status_code==200 and b'could not be opened' in response.data
 
 
 def test_installer_preserves_existing_routes_and_menu():

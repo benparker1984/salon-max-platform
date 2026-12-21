@@ -24,6 +24,7 @@ SECTIONS = {
     "course-orders": "Course Orders", "awaiting-payments": "Awaiting Payments",
     "store": "Store", "transactions": "Transactions", "tills": "Till Sessions", "reports": "Reports",
     "support": "Till Support",
+    "payments": "Payments",
 }
 CATALOG = {
     "sunbeds": ("Bed name", "Maximum minutes"),

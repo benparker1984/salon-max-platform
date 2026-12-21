@@ -3,7 +3,7 @@ import hmac
 import json
 import secrets
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
@@ -47,6 +47,35 @@ def install(app, get_db, transport=None):
                     order_status=status,course_csrf=token))
         response.headers['Cache-Control']='no-store'
         return response
+
+    @bp.get('/payments')
+    def payments():
+        data={};error=None
+        try:data=send('/stripe-connect/status')['payments']
+        except (URLError,TimeoutError,OSError,ValueError,KeyError):
+            error='Payment settings are unavailable. Check the internet connection and refresh.'
+        token=session.setdefault('stripe_payments_csrf',secrets.token_urlsafe(32))
+        response=app.make_response(render_template('stripe_payments_local.html',payments=data,error=error,payments_csrf=token))
+        response.headers.update({'Cache-Control':'no-store, private','Referrer-Policy':'no-referrer'})
+        return response
+
+    @bp.post('/payments/manage')
+    def manage_payments():
+        expected=session.get('stripe_payments_csrf','')
+        if not expected or not hmac.compare_digest(expected,request.form.get('csrf','')):abort(400)
+        try:
+            data=send('/stripe-connect/owner-link',{'pin_code':request.form.get('pin_code','')})
+            destination=data['url'];parsed=urlsplit(destination)
+            if (parsed.scheme!='https' or parsed.netloc!='www.salonmax.co.uk'
+                    or parsed.path!='/salon/'+data['tenant']+'/payments/device-entry'):raise ValueError('Invalid payment settings link')
+            response=redirect(destination,303);response.headers['Referrer-Policy']='no-referrer'
+            return response
+        except HTTPError as exc:
+            flash('An active owner PIN is required.' if exc.code==403 else
+                  'Payment settings could not be opened. Check the connection and try again.','stripe-payments')
+        except (URLError,TimeoutError,OSError,ValueError,KeyError):
+            flash('Payment settings could not be opened. Check the connection and try again.','stripe-payments')
+        return redirect(url_for('course_orders.payments'),303)
 
     @bp.post('/course-orders/<order_id>/confirm')
     def confirm(order_id):

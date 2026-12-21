@@ -113,11 +113,13 @@ caches only the generic offline page.
 
 ### Payments and marketing
 
-For Stripe Connect direct charges, configure SALONMAX_STRIPE_SECRET_KEY,
-SALONMAX_STRIPE_WEBHOOK_SECRET, and SALONMAX_STRIPE_ACCOUNTS (a JSON object mapping
-salon business public IDs to connected Stripe account IDs). Create a connected
-accounts webhook for /salon/payments/webhook covering checkout.session.completed
-and checkout.session.async_payment_succeeded. Start with Stripe test mode.
+Stripe Connect uses a separate Salon Max platform account. See
+[STRIPE-CONNECT-SETUP.md](STRIPE-CONNECT-SETUP.md) for configuration. Each business
+owner connects their own existing merchant account from **Payments** in the back
+office; environment-only account maps cannot enable checkout. Ultra Violet's
+merchant account is reserved to Ultra Violet and cannot become the platform.
+Connections start with checkout disabled. Complete sandbox testing and the
+payment launch checks before explicitly enabling live checkout.
 Confirmed purchases credit the shared minute ledger. Enrolled tills receive the
 resulting balance through the authoritative customer-state feed.
 

@@ -14,7 +14,8 @@
 <tbody>{% for order in orders %}<tr><td>{{ order.first_name }} {{ order.last_name }}</td>
 <td>{{ order.account_number or order.customer_number }}</td><td>{{ order.title }}<small style="display:block">Order {{ order.order_id }}</small></td>
 <td>{{ order.minutes }}</td><td>GBP {{ '%.2f'|format(order.amount / 100) }}</td>
-<td>{% if order.paid_at %}<span class="tag">Paid</span><p>{{ order.paid_at }}{% if order.payment_method %} · {{ order.payment_method|title }}{% endif %}</p>
+<td>{% if order.online_payment %}<span class="tag">{{ order.payment_status }}</span><p>Online payment — confirmed automatically.</p>{% if order.paid_at %}<p>{{ order.paid_at }}</p>{% endif %}
+{% elif order.paid_at %}<span class="tag">Paid</span><p>{{ order.paid_at }}{% if order.payment_method %} · {{ order.payment_method|title }}{% endif %}</p>
 {% elif order.customer_status != 'active' %}<span class="tag warning">Customer inactive — cannot confirm</span>
 {% else %}<span class="tag warning">Awaiting payment at salon</span>
 <form method="post" action="{{ url_for('course_orders.confirm',order_id=order.order_id) }}" class="stack" style="margin-top:12px">

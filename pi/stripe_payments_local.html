@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}<section class="panel"><h1>Payments</h1>
+<p>Connect this business's own Stripe account to accept online course payments. Payments go directly to this business.</p>
+{% for message in get_flashed_messages(category_filter=['stripe-payments']) %}<p role="status">{{ message }}</p>{% endfor %}
+{% if error %}<p role="alert">{{ error }}</p>
+{% elif not payments.platform_ready %}<p><strong>Online payment setup is not available yet.</strong> Salon Max support is completing the platform setup. You can continue taking payment at the salon.</p><button disabled>Connect Stripe</button>
+{% else %}
+{% if payments.connected %}<p><strong>{{ payments.display_name }}</strong> · {{ payments.account_id }}</p><p>{{ 'Ready' if payments.state == 'ready' else 'Check your Stripe account' }}</p>
+{% else %}<p>No Stripe account connected.</p>{% endif %}
+<form method="post" action="{{ url_for('course_orders.manage_payments') }}"><input type="hidden" name="csrf" value="{{ payments_csrf }}">
+<label>Owner PIN <input type="password" name="pin_code" inputmode="numeric" pattern="[0-9]{4,12}" autocomplete="off" required></label>
+<p>Only the business owner can connect or manage Stripe.</p><button>{{ 'Manage Stripe connection' if payments.connected else 'Connect Stripe' }}</button></form>
+{% endif %}<p><a href="{{ url_for('course_orders.payments') }}">Refresh payment status</a></p></section>{% endblock %}

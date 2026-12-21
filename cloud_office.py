@@ -21,7 +21,7 @@ import backoffice
 bp=Blueprint('cloud_office',__name__)
 PATHS={'dashboard':'','settings':'business-settings','sunbeds':'sunbed-settings','customers':'customers',
        'staff':'staff','pricing':'pricing','packages':'packages','store':'store','transactions':'transactions',
-       'tills':'till-sessions','reports':'reports','course-orders':'course-orders','awaiting-payments':'awaiting-payments','support':'support'}
+       'tills':'till-sessions','reports':'reports','course-orders':'course-orders','awaiting-payments':'awaiting-payments','support':'support','payments':'payments'}
 LINKS={'dashboard':'','business_settings':'business-settings','update_business_settings':'business-settings/update',
  'sunbed_settings':'sunbed-settings','update_sunbed_settings':'sunbed-settings/{sunbed_id}/update',
  'reset_sunbed_retube':'sunbed-settings/{sunbed_id}/reset-retube','customers':'customers',
@@ -217,6 +217,9 @@ def page(slug,path):
 
 def read_page(db,scope,path,memory,shared,ids):
     tenant=scope['tenant'];root=path.split('/')[0]
+    if path=='payments':
+        import stripe_connect
+        return stripe_connect.render_page(tenant,base='independent/base.html')
     if path=='support':
         commands=db.execute('select command_id,device,action,state,created_at,completed_at,result from remote_till_commands where tenant=? order by created_at desc limit 50',(tenant,)).fetchall()
         return p.render_template('support.html',devices=scope['tills'],commands=commands)

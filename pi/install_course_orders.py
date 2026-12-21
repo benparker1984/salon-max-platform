@@ -16,6 +16,10 @@ def patch_application(source):
 
 
 def patch_navigation(source):
+    if 'data-stripe-payments' not in source:
+        marker='<a href="{{ url_for(\'packages\') }}">Packages</a>'
+        if source.count(marker)!=1:raise ValueError('Inspect package navigation before adding Payments')
+        source=source.replace(marker,marker+'\n<a data-stripe-payments href="{{ url_for(\'course_orders.payments\') }}">Payments</a>',1)
     if 'data-course-orders' in source:
         return source.replace('data-course-orders href="{{ url_for(\'course_orders.index\') }}"',
                               'data-course-orders href="{{ url_for(\'course_orders.index\',awaiting=False) }}"')
@@ -43,7 +47,8 @@ def main():
     backup=root/'ops'/'course-orders-rollback'/version;backup.mkdir(parents=True,exist_ok=False)
     sources={application:updated,base:new_navigation,
              root/'course_orders_web.py':(args.stage_root/'course_orders_web.py').read_text(),
-             root/'templates/course_orders.html':(args.stage_root/'course_orders.html').read_text()}
+             root/'templates/course_orders.html':(args.stage_root/'course_orders.html').read_text(),
+             root/'templates/stripe_payments_local.html':(args.stage_root/'stripe_payments_local.html').read_text()}
     manifest={}
     for destination,text in sources.items():
         if destination.exists():

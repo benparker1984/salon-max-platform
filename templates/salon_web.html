@@ -279,6 +279,8 @@
 {% elif customer_section == 'top-up' %}
 <div data-live-region="courses">
 <h2 id="courses">Tanning courses</h2>
+{% if request.args.get('checkout') == 'returned' %}<p role="status">Your payment status is shown below. Minutes appear once payment is confirmed.</p>
+{% elif request.args.get('checkout') == 'cancelled' %}<p role="status">Checkout closed. Check your order status before trying again.</p>{% endif %}
 {% for message in get_flashed_messages(category_filter=["course-order"]) %}<p role="status">{{ message }}</p>{% endfor %}
 {% for offer in offers %}
 <article class="course" id="course-{{ offer.offer_id }}">
@@ -287,6 +289,7 @@
 <p>{{ offer.minutes }} minutes &middot; &pound;{{ '%.2f'|format(offer.amount / 100) }}</p>
 <form method="post" action="{{ url_for('checkout.buy', tenant=tenant) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="offer_id" value="{{ offer.offer_id }}">
+<input type="hidden" name="purchase_key" value="{{ purchase_key }}">
 <button>{% if checkout_enabled %}Buy {{ offer.title }}{% else %}Request {{ offer.title }} · pay at salon{% endif %}</button>
 </form>
 </article>
@@ -294,7 +297,7 @@
 {% if course_orders %}
 <h2>Your course orders</h2>
 <ul>{% for order in course_orders %}
-<li>{{ order.title }} · {{ order.minutes }} minutes · &pound;{{ '%.2f'|format(order.amount / 100) }} · {{ 'Paid' if order.paid_at else 'Awaiting payment at salon' }}</li>
+<li>{{ order.title }} · {{ order.minutes }} minutes · &pound;{{ '%.2f'|format(order.amount / 100) }} · {{ order.payment_status }}</li>
 {% endfor %}</ul>
 {% endif %}
 </div>
@@ -371,7 +374,8 @@
 <div style="overflow-x:auto"><table><thead><tr><th>Customer</th><th>Account number</th><th>Course</th><th>Minutes</th><th>Price</th><th>Status / Payment</th></tr></thead><tbody>
 {% for order in orders %}<tr><td>{{ order.first_name }} {{ order.last_name }}</td><td>{{ order.account_number or order.customer_number }}</td>
 <td>{{ order.title }}<small style="display:block">Order {{ order.order_id }}</small></td><td>{{ order.minutes }}</td><td>GBP {{ '%.2f'|format(order.amount / 100) }}</td>
-<td>{% if order.paid_at %}Paid · {{ order.paid_at }}{% if order.payment_method %} · {{ order.payment_method|title }}{% endif %}
+<td>{% if order.online_payment %}{{ order.payment_status }}{% if order.paid_at %} · {{ order.paid_at }}{% endif %}<p>Online payment — confirmed automatically.</p>
+{% elif order.paid_at %}Paid · {{ order.paid_at }}{% if order.payment_method %} · {{ order.payment_method|title }}{% endif %}
 {% elif order.customer_status != 'active' %}Customer inactive — cannot confirm
 {% else %}<strong>Awaiting payment at salon</strong><form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="order_id" value="{{ order.order_id }}">

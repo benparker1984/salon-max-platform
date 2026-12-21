@@ -140,6 +140,8 @@ def clear_customer_session():
 
 
 def clear_team_session(tenant):
+    from stripe_connect import clear_grant
+    clear_grant(tenant)
     teams = dict(session.get("salon_team_sessions", {}))
     if teams.pop(tenant, None) is not None:
         session["salon_team_sessions"] = teams
@@ -876,16 +878,18 @@ def dashboard(tenant, section):
                 order by created_at desc,id desc limit 50
             """, (tenant, customer_id))
             sessions = tanning_history(tenant, customer_id)
-    from checkout import configured, offers
+    from checkout import configured, offers, payment_state
     course_orders = p.platform_query_all("""
-        select o.minutes,o.amount,o.paid_at,w.title from web_orders o
+        select o.minutes,o.amount,o.paid_at,w.title,s.state as online_state from web_orders o
         join web_offers w on w.tenant=o.tenant and w.offer_id=o.offer_id
-        where o.tenant=? and o.customer_id=? and (o.stripe_account='' or o.paid_at is not null)
+        left join web_payment_sessions s on s.order_id=o.order_id and s.tenant=o.tenant
+        where o.tenant=? and o.customer_id=?
         order by o.paid_at desc, o.order_id limit 50
     """, (tenant, account["customer_id"])) if section == "top-up" else []
+    course_orders=[dict(row,payment_status=payment_state(dict(row))) for row in course_orders]
     return page(salon=salon, mode="dashboard", account=account, minutes=minutes, history=history, sessions=sessions,
                 customer_section=section, details=details, account_card=account_card,busyness=customer_busyness(tenant) if details and not section else [], course_orders=course_orders, offers=offers(tenant) if section == "top-up" else [],
-                checkout_enabled=section == "top-up" and configured(tenant))
+                purchase_key=secrets.token_hex(24), checkout_enabled=section == "top-up" and configured(tenant))
 
 
 def tanning_history(tenant, customer_id):
