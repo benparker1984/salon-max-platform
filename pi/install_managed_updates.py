@@ -10,6 +10,25 @@ from pathlib import Path
 import managed_updater as updater
 
 
+def manage_legacy_launcher(home):
+    """Old desktop/autostart shortcuts must not bypass the signed updater."""
+    launcher = home / "bin/open_native_till.sh"
+    if not launcher.is_file() or launcher.is_symlink():
+        return False
+    source = launcher.read_text()
+    if "run_native_till.py" not in source:
+        return False
+    backup = launcher.with_name("open_native_till.sh.before-managed-startup")
+    if not backup.exists():
+        shutil.copy2(launcher, backup)
+    temporary = launcher.with_suffix(".next")
+    temporary.write_text("#!/bin/sh\n# All shortcuts use the managed updater; never start a second till.\n"
+                         "exec systemctl --user start salonmax-native-till.service\n")
+    temporary.chmod(0o755)
+    temporary.replace(launcher)
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--existing-pid", type=int)
@@ -70,6 +89,7 @@ UMask=0077
 WantedBy=default.target
 """
     (unit_dir / "salonmax-native-till.service").write_text(unit)
+    manage_legacy_launcher(Path.home())
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
     subprocess.run(["systemctl", "--user", "enable", "--now", "salonmax-native-till.service"], check=True)
     print("Installed the signed till release and managed startup service.")

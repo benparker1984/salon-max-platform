@@ -37,6 +37,26 @@ def test_signed_release_and_tampered_manifest(updater, tmp_path):
         updater.verify_release(document, key)
 
 
+def test_legacy_shortcuts_use_one_managed_service_without_killing_tills(updater,tmp_path,monkeypatch):
+    monkeypatch.setitem(sys.modules,'managed_updater',updater)
+    path=Path(__file__).parents[1]/'pi/install_managed_updates.py'
+    spec=importlib.util.spec_from_file_location('managed_install_test',path)
+    installer=importlib.util.module_from_spec(spec);spec.loader.exec_module(installer)
+    launcher=tmp_path/'bin/open_native_till.sh';launcher.parent.mkdir()
+    old='#!/bin/bash\npkill -f run_native_till.py\npython3 run_native_till.py &\n'
+    launcher.write_text(old)
+    assert installer.manage_legacy_launcher(tmp_path)
+    assert 'exec systemctl --user start salonmax-native-till.service' in launcher.read_text()
+    assert 'pkill' not in launcher.read_text() and 'python3' not in launcher.read_text()
+    backup=launcher.with_name('open_native_till.sh.before-managed-startup')
+    assert backup.read_text()==old
+    assert not installer.manage_legacy_launcher(tmp_path)
+    assert backup.read_text()==old
+    launcher.write_text('#!/bin/sh\necho custom\n')
+    assert not installer.manage_legacy_launcher(tmp_path)
+    assert 'custom' in launcher.read_text()
+
+
 def test_archive_cannot_write_outside_release(updater, tmp_path):
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:

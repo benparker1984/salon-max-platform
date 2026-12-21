@@ -54,3 +54,9 @@ recovery and is not automatically restored over subsequent business transactions
 
 The initial installation is complete only once the existing unmanaged till has
 closed and the new service has reported its first successful startup.
+
+The installer also redirects the legacy `~/bin/open_native_till.sh` launcher to
+`systemctl --user start salonmax-native-till.service`, keeping a backup of the old
+script. Labwc autostart and desktop shortcuts then use the same managed service
+instead of launching a second, outdated till. Starting that service again is
+idempotent and does not stop the running till.
