@@ -46,44 +46,6 @@ jobs:
           TOOL=$(find "$RUNNER_TEMP/xcodegen-tool" -type f -name xcodegen -print -quit)
           chmod +x "$TOOL"
           dirname "$TOOL" >> "$GITHUB_PATH"
-      - name: Build actual app without signing secrets
-        run: |
-          (cd ios && xcodegen generate)
-          xcodebuild -quiet -project ios/SalonMax.xcodeproj -scheme SalonMax \
-            -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/SalonMaxBuild" CODE_SIGNING_ALLOWED=NO build
-      - name: Capture public setup and demo sign-in screens
-        env:
-          DEVICE: ${{ matrix.device }}
-        run: |
-          set -euo pipefail
-          xcrun simctl list devicetypes
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].endswith("iOS-26-2")))')
-          DEVICE_ID=$(xcrun simctl create SalonMaxCapture "com.apple.CoreSimulator.SimDeviceType.$DEVICE" "$RUNTIME")
-          xcrun simctl boot "$DEVICE_ID"
-          open -a "$DEVELOPER_DIR/Applications/Simulator.app" --args -CurrentDeviceUDID "$DEVICE_ID"
-          python3 -c 'import subprocess,sys; subprocess.run(sys.argv[1:],check=True,timeout=300)' xcrun simctl bootstatus "$DEVICE_ID" -b
-          echo 'Simulator boot complete; installing the capture app.'
-          APP="$RUNNER_TEMP/SalonMaxBuild/Build/Products/Release-iphonesimulator/SalonMax.app"
-          python3 -c 'import subprocess,sys; subprocess.run(sys.argv[1:],check=True,timeout=120)' xcrun simctl install "$DEVICE_ID" "$APP"
-          mkdir -p screenshots
-          echo 'Capture app installed; launching public setup.'
-          python3 -c 'import subprocess,sys; subprocess.run(sys.argv[1:],check=True,timeout=90)' xcrun simctl launch "$DEVICE_ID" uk.co.salonmax.portal
-          sleep 8
-          xcrun simctl io "$DEVICE_ID" screenshot "screenshots/01-salon-setup-$DEVICE.png"
-          xcrun simctl terminate "$DEVICE_ID" uk.co.salonmax.portal
-          xcrun simctl spawn "$DEVICE_ID" defaults write uk.co.salonmax.portal salonCode -string biz_salon-max-apple-review-d
-          xcrun simctl launch "$DEVICE_ID" uk.co.salonmax.portal
-          sleep 20
-          xcrun simctl io "$DEVICE_ID" screenshot "screenshots/02-demo-sign-in-$DEVICE.png"
-          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist" > screenshots/device-families.txt
-          printf 'Actual simulator captures from commit %s. Public screens only; no customer login or signing secrets used. Authenticated catalogue/account captures remain pending.\n' "$GITHUB_SHA" > screenshots/README.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: native-screenshots-${{ matrix.device }}
-          path: screenshots/
-          retention-days: 14
       - name: Build signed-in screenshot test target
         run: |
           (cd ios && xcodegen generate --spec project.screenshots.yml)
@@ -94,18 +56,21 @@ jobs:
       - name: Capture synthetic customer screens
         env:
           SALONMAX_DEMO_PASSWORD: ${{ secrets.SALONMAX_APPLE_DEMO_PASSWORD }}
+          DEVICE: ${{ matrix.device }}
         run: |
           set -euo pipefail
           if [ -z "$SALONMAX_DEMO_PASSWORD" ]; then
             echo 'Demo secret not configured; authenticated screenshots remain pending.'
             exit 1
           fi
-          DEVICE_ID=$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["state"] == "Booted"))')
+          DEVICE_ID=$(python3 ios/screenshot-tests/select_simulator.py)
+          echo 'Simulator selected; Xcode will install and launch the app for UI testing.'
           RUN_FILE=$(find "$RUNNER_TEMP/DemoCapture/Build/Products" -name '*.xctestrun' -print -quit)
           python3 ios/screenshot-tests/prepare_run.py "$RUN_FILE"
           trap 'rm -f "$RUN_FILE"' EXIT
           xcodebuild -quiet test-without-building -xctestrun "$RUN_FILE" \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -destination-timeout 300 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/DemoCapture.xcresult"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/DemoCapture.xcresult" \
             --output-path "$RUNNER_TEMP/DemoCaptureAttachments"
