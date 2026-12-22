@@ -886,10 +886,17 @@ def dashboard(tenant, section):
         where o.tenant=? and o.customer_id=?
         order by o.paid_at desc, o.order_id limit 50
     """, (tenant, account["customer_id"])) if section == "top-up" else []
-    course_orders=[dict(row,payment_status=payment_state(dict(row))) for row in course_orders]
+    course_orders=[dict(row,payment_status=payment_state(dict(row)),
+                        purchase_date=course_purchase_date(row['paid_at'])) for row in course_orders]
     return page(salon=salon, mode="dashboard", account=account, minutes=minutes, history=history, sessions=sessions,
                 customer_section=section, details=details, account_card=account_card,busyness=customer_busyness(tenant) if details and not section else [], course_orders=course_orders, offers=offers(tenant) if section == "top-up" else [],
                 purchase_key=secrets.token_hex(24), checkout_enabled=section == "top-up" and configured(tenant))
+
+
+def course_purchase_date(paid_at):
+    """Show the confirmed purchase time in UK local time, including GMT/BST."""
+    timestamp = p.parse_utc_text(paid_at)
+    return timestamp.astimezone(p.LOCAL_TIMEZONE).strftime('%d %b %Y at %H:%M %Z') if timestamp else None
 
 
 def tanning_history(tenant, customer_id):

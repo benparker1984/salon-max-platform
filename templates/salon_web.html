@@ -297,7 +297,8 @@
 {% if course_orders %}
 <h2>Your course orders</h2>
 <ul>{% for order in course_orders %}
-<li>{{ order.title }} · {{ order.minutes }} minutes · &pound;{{ '%.2f'|format(order.amount / 100) }} · {{ order.payment_status }}</li>
+<li>{{ order.title }} · {{ order.minutes }} minutes · &pound;{{ '%.2f'|format(order.amount / 100) }} · {{ order.payment_status }}
+{% if order.purchase_date %}<br><span>Purchased {{ order.purchase_date }}</span>{% endif %}</li>
 {% endfor %}</ul>
 {% endif %}
 </div>

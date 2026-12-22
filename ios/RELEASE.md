@@ -1,5 +1,23 @@
 # Customer app release preparation
 
+## Latest verification: 22 December 2026
+
+- The operator installed build 4, scanned Ultra Violet's business QR and verified
+  the correct account and minutes. Back-office top-ups, salon minute use and
+  pay-at-salon course fulfilment have been verified across app/cloud/Pi.
+- Ultra Violet live Stripe checkout is enabled against its own merchant account.
+  A real GBP1 purchase credited exactly one minute: 145 to 146 in the cloud ledger
+  and Pi; the operator also confirmed 146 in the iPhone app. The temporary course
+  was then archived. Normal 30/45/60-minute courses remain available.
+- Separate sandbox checks passed for decline, checkout cancellation and repeated
+  payment notifications without touching real customer minutes.
+- Purchase history now displays confirmed purchase dates/times in UK GMT/BST.
+- Still to verify before submission: final iPhone accessibility/offline/reset and
+  deletion journeys, refund/support handling, final App Store privacy answers,
+  screenshots/metadata, age rating and review credentials with synthetic data.
+  Confirm the latest processed build and its native features in App Store Connect;
+  older build 3 details below are historical, not the current release status.
+
 The customer portal is usable in a browser. The Swift iOS project now compiles
 on a GitHub macOS runner. Version 1.0 (3) was signed and successfully uploaded to
 App Store Connect on 20 December 2026. Apple processing passed; build 3 is
@@ -135,3 +153,4 @@ Apple setup references:
 Apple references:
 - https://developer.apple.com/app-store/review/guidelines/
 - https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion
+
