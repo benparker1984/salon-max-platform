@@ -493,7 +493,8 @@ def forgot(tenant, salon, slug):
                            "text": f"{salon['business_name']} back office\n\n" + "\n".join(links)
                                    + "\n\nThese links expire in 30 minutes."}
                 api_request = Request("https://api.resend.com/emails", json.dumps(message).encode(),
-                                      {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+                                      {"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                       "User-Agent": "SalonMax/1.0 (+https://www.salonmax.co.uk)"})
                 try:
                     with urlopen(api_request, timeout=8):
                         pass

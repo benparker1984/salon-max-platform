@@ -626,7 +626,8 @@ def send_customer_email(email, subject, body):
     email_request = Request(
         "https://api.resend.com/emails", json.dumps(message).encode(),
         {"Authorization": "Bearer " + os.environ["SALONMAX_TRANSACTIONAL_EMAIL_KEY"],
-         "Content-Type": "application/json"},
+         "Content-Type": "application/json",
+         "User-Agent": "SalonMax/1.0 (+https://www.salonmax.co.uk)"},
     )
     with urlopen(email_request, timeout=8):
         pass

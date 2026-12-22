@@ -1,7 +1,24 @@
 import re
+import json
+from contextlib import nullcontext
 
 from werkzeug.security import generate_password_hash
 from test_salon_isolation import platform, tenant, other_tenant, salons
+
+
+def test_email_transport_identifies_application_and_reply_address(monkeypatch):
+    import salon_web as web
+    monkeypatch.setenv('SALONMAX_TRANSACTIONAL_EMAIL_KEY', 'fixture-only')
+    monkeypatch.setenv('SALONMAX_TRANSACTIONAL_EMAIL_FROM', 'Salon Max <accounts@example.invalid>')
+    monkeypatch.setenv('SALONMAX_PUBLIC_SUPPORT_EMAIL', 'salonmaxcontrols@gmail.com')
+    requests = []
+    monkeypatch.setattr(web, 'urlopen', lambda request, timeout: requests.append(request) or nullcontext())
+    web.send_customer_email('test@example.invalid', 'Reset fixture', 'Fixture body')
+    request = requests[0]
+    assert request.get_header('User-agent') == 'SalonMax/1.0 (+https://www.salonmax.co.uk)'
+    message = json.loads(request.data)
+    assert message['to'] == ['test@example.invalid']
+    assert message['reply_to'] == 'salonmaxcontrols@gmail.com'
 
 
 def test_customer_reset_expiry_replacement_reuse_and_session_revocation(platform, salons, monkeypatch):
