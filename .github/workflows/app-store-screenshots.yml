@@ -61,3 +61,37 @@ jobs:
           name: native-screenshots-${{ matrix.device }}
           path: screenshots/
           retention-days: 14
+      - name: Build signed-in screenshot test target
+        run: |
+          (cd ios && xcodegen generate --spec project.screenshots.yml)
+          xcodebuild -quiet -project ios/SalonMax.xcodeproj -scheme ScreenshotCapture \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DemoCapture" CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Capture synthetic customer screens
+        env:
+          SALONMAX_DEMO_PASSWORD: ${{ secrets.SALONMAX_APPLE_DEMO_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SALONMAX_DEMO_PASSWORD" ]; then
+            echo 'Demo secret not configured; authenticated screenshots remain pending.'
+            exit 1
+          fi
+          DEVICE_ID=$(xcrun simctl list devices booted -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["state"] == "Booted"))')
+          RUN_FILE=$(find "$RUNNER_TEMP/DemoCapture/Build/Products" -name '*.xctestrun' -print -quit)
+          python3 ios/screenshot-tests/prepare_run.py "$RUN_FILE"
+          trap 'rm -f "$RUN_FILE"' EXIT
+          xcodebuild -quiet test-without-building -xctestrun "$RUN_FILE" \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/DemoCapture.xcresult"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/DemoCapture.xcresult" \
+            --output-path "$RUNNER_TEMP/DemoCaptureAttachments"
+          mkdir -p authenticated-screenshots
+          find "$RUNNER_TEMP/DemoCaptureAttachments" -name '*.png' -exec cp {} authenticated-screenshots/ \;
+      - name: Upload only captured images, never test logs or credentials
+        uses: actions/upload-artifact@v4
+        with:
+          name: authenticated-native-${{ matrix.device }}
+          path: authenticated-screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7

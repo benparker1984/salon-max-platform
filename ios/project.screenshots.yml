@@ -1,0 +1,22 @@
+include: project.yml
+targets:
+  SalonMaxScreenshotTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [screenshot-tests]
+    dependencies:
+      - target: SalonMax
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.salonmax.portal.screenshots
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: SalonMax
+schemes:
+  ScreenshotCapture:
+    build:
+      targets:
+        SalonMax: all
+        SalonMaxScreenshotTests: [test]
+    test:
+      targets: [SalonMaxScreenshotTests]
+      gatherCoverageData: false
