@@ -116,7 +116,7 @@ Public app-wide URLs: /salon/privacy and /salon/support. Per-salon notices also
 show the owner-configured legal controller name, address and contact email.
 Owner or software-manager settings: /salon/BUSINESS_ID/privacy-settings.
 The operator supplied Salon Max, 148 Wallasey Road, CH44 9AE and
-webuyanysunbed@gmail.com. Other businesses must provide their own controller.
+salonmaxcontrols@gmail.com. Other businesses must provide their own controller.
 
 The notice describes purposes/lawful bases, data, access, conditional service
 providers, essential cookies, rights, retention, deletion, offline copies and

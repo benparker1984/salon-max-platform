@@ -620,6 +620,9 @@ def invite_customer_email(tenant, number):
 def send_customer_email(email, subject, body):
     message = {"from": os.environ["SALONMAX_TRANSACTIONAL_EMAIL_FROM"],
                "to": [email], "subject": subject, "text": body}
+    reply_to = os.environ.get("SALONMAX_PUBLIC_SUPPORT_EMAIL", "salonmaxcontrols@gmail.com").strip()
+    if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", reply_to):
+        message["reply_to"] = reply_to
     email_request = Request(
         "https://api.resend.com/emails", json.dumps(message).encode(),
         {"Authorization": "Bearer " + os.environ["SALONMAX_TRANSACTIONAL_EMAIL_KEY"],
@@ -988,7 +991,7 @@ def delete_customer_account(tenant):
 @bp.get('/salon/<tenant>/customer/information/<any(privacy,support,"account-deleted"):topic>')
 def customer_information(tenant, topic):
     from customer_privacy import salon_record
-    email = os.environ.get("SALONMAX_PUBLIC_SUPPORT_EMAIL", "webuyanysunbed@gmail.com").strip()
+    email = os.environ.get("SALONMAX_PUBLIC_SUPPORT_EMAIL", "salonmaxcontrols@gmail.com").strip()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         email = ""
     return page(salon=salon_record(tenant), mode="information", topic=topic,
@@ -1000,7 +1003,7 @@ def customer_information(tenant, topic):
 @bp.get('/salon/privacy',endpoint='app_privacy')
 @bp.get('/salon/support',endpoint='app_support')
 def app_information():
-    email=os.environ.get('SALONMAX_PUBLIC_SUPPORT_EMAIL','webuyanysunbed@gmail.com').strip()
+    email=os.environ.get('SALONMAX_PUBLIC_SUPPORT_EMAIL','salonmaxcontrols@gmail.com').strip()
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',email):email=''
     return page(salon={'business_name':'Salon Max customer app'},mode='information',
                 topic='privacy' if request.path.endswith('/privacy') else 'support',privacy_settings=None,

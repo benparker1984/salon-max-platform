@@ -39,7 +39,7 @@ cancellation, webhook retry and refund journeys have been verified.
   configured Stripe checkout opens in the browser. Test its return journey on-device.
 - Each salon has public Help and Privacy links, including on sign-in screens.
 - Software contact supplied by the operator: Salon Max, 148 Wallasey Road, CH44 9AE.
-  Public support email supplied by the operator: webuyanysunbed@gmail.com.
+  Public support email supplied by the operator: salonmaxcontrols@gmail.com.
   SALONMAX_PUBLIC_SUPPORT_EMAIL can override the address.
 - Full deletion now removes personal details across the hosted service and paired
   tills, protects against stale writes/restores, and tracks device, external-copy
