@@ -7,7 +7,8 @@ def command(*args):
     return subprocess.run(args, check=True, timeout=90, capture_output=True, text=True).stdout
 
 runtimes = json.loads(command('xcrun','simctl','list','runtimes','-j'))['runtimes']
-runtime = next(r['identifier'] for r in runtimes if r['isAvailable'] and r['identifier'].endswith('iOS-26-2'))
+runtime_suffix = os.environ.get('SCREENSHOT_RUNTIME', 'iOS-26-2')
+runtime = next(r['identifier'] for r in runtimes if r['isAvailable'] and r['identifier'].endswith(runtime_suffix))
 kind = 'com.apple.CoreSimulator.SimDeviceType.' + os.environ['DEVICE']
 devices = json.loads(command('xcrun','simctl','list','devices','available','-j'))['devices'].get(runtime,[])
 matches = [d for d in devices if d.get('deviceTypeIdentifier') == kind]
