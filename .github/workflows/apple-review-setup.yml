@@ -1,0 +1,26 @@
+name: Prepare Apple review access
+on:
+  push:
+    branches: [release/app-store-screenshots]
+    paths: ['.github/workflows/apple-review-setup.yml', 'ios/review_setup.py']
+permissions:
+  contents: read
+jobs:
+  review-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare isolated release tooling
+        run: |
+          python3 -m venv "$RUNNER_TEMP/review-tools"
+          "$RUNNER_TEMP/review-tools/bin/pip" --quiet install cryptography
+      - name: Validate demo access and save unpublished reviewer information
+        env:
+          DEMO_PASSWORD: ${{ secrets.SALONMAX_APPLE_DEMO_PASSWORD }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_SIGNING_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_SIGNING_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: '"$RUNNER_TEMP/review-tools/bin/python" ios/review_setup.py'
