@@ -27,7 +27,7 @@ jobs:
           echo 'Encrypted demo credential is available; value is not displayed.'
   capture:
     needs: credential-check
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -65,10 +65,12 @@ jobs:
           fi
           DEVICE_ID=$(python3 ios/screenshot-tests/select_simulator.py)
           echo 'Simulator selected; Xcode will install and launch the app for UI testing.'
-          RUN_FILE=$(find "$RUNNER_TEMP/DemoCapture/Build/Products" -name '*.xctestrun' -print -quit)
-          python3 ios/screenshot-tests/prepare_run.py "$RUN_FILE"
-          trap 'rm -f "$RUN_FILE"' EXIT
-          xcodebuild -quiet test-without-building -xctestrun "$RUN_FILE" \
+          RUN_SCHEME=ios/SalonMax.xcodeproj/xcshareddata/xcschemes/ScreenshotCapture.xcscheme
+          python3 ios/screenshot-tests/prepare_scheme.py "$RUN_SCHEME"
+          trap 'rm -f "$RUN_SCHEME"' EXIT
+          xcodebuild -quiet test-without-building -project ios/SalonMax.xcodeproj \
+            -scheme ScreenshotCapture -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/DemoCapture" \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -destination-timeout 300 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/DemoCapture.xcresult"
