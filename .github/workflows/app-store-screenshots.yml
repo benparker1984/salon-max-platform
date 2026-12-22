@@ -38,9 +38,16 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Install verified project generator binary
+        run: |
+          curl --fail --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  '"$RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-tool"
+          TOOL=$(find "$RUNNER_TEMP/xcodegen-tool" -type f -name xcodegen -print -quit)
+          chmod +x "$TOOL"
+          dirname "$TOOL" >> "$GITHUB_PATH"
       - name: Build actual app without signing secrets
         run: |
-          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
           (cd ios && xcodegen generate)
           xcodebuild -quiet -project ios/SalonMax.xcodeproj -scheme SalonMax \
             -configuration Release -sdk iphonesimulator \
