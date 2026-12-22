@@ -14,6 +14,14 @@ live provider configuration and provider practices before submission.
 | Support request content | Customer Support, where retained | Support/app functionality, linked where applicable |
 | Network/security logs and failures | Review provider diagnostics and identifiers actually retained | Security/functionality; do not assume provider logs are anonymous |
 
+The salon's marketing insights use names, account IDs, contact channels, course
+minute balances, purchase dates and visit history to identify relevant audiences.
+Declare first-party Advertising or Marketing for the applicable name, email,
+phone, identifier, purchase-history and service-usage categories, alongside App
+Functionality. This is not cross-company advertising tracking. Promotional
+delivery remains consent-gated. The source privacy manifest now reflects these
+purposes; a new signed build is needed to distribute the updated manifest.
+
 No advertising SDK, advertising ID access, cross-company advertising tracking,
 HealthKit, camera, microphone, contacts or location permission has been added to
 the current Swift source. No permission usage strings should be invented for

@@ -55,6 +55,7 @@
 <h3>Information and purposes</h3>
 <p>We use names, contact details, date of birth, account identifiers, login credentials, purchases, course minutes and tanning history to provide the account and salon services you request (performance of a contract). Date of birth supports age checks. Account and transaction information is used to keep tills, back office and this app consistent.</p>
 <p>Access controls, sign-in attempts, support records and deletion references help keep the service secure and resolve errors (legitimate interests in operating and protecting the service). Email and SMS marketing require separate consent. Withdrawing marketing consent does not close your account.</p>
+<p>Your salon can use course balances, purchase dates and visit history to identify relevant reminders and offers. Promotional email and SMS are sent only with the relevant marketing consent.</p>
 <h3>Access and service providers</h3>
 <p>Authorised salon staff and the Salon Max administrator can access records as needed for salon operations and support. DigitalOcean hosts the online service; Cloudflare handles web traffic and security; managed recovery backups are stored on the software manager's PC. Resend email, Twilio SMS and Stripe payment services process information only when their respective features are configured and used. Pay-at-salon requests do not collect card details in this app.</p>
 <p>Providers may process information outside the UK. Your salon and Salon Max must use appropriate provider agreements and transfer safeguards where required. Contact support for the providers and safeguards applicable to your salon.</p>
@@ -79,7 +80,7 @@
 <h2>Your online account has been deleted</h2>
 <p>Your login and online registration details have been removed and marketing consent withdrawn. You have been signed out. Your salon record, purchases and remaining minutes have been preserved. Contact your salon for any further data deletion request.</p>
 {% endif %}
-<p><a href="{{ url_for('salon.customer_login',tenant=tenant) if tenant else url_for('salon.choose_salon') }}">{{ 'Back to your salon' if tenant else 'Choose your salon' }}</a></p>
+<p><a href="{{ url_for('salon.dashboard',tenant=tenant) if tenant else url_for('salon.choose_salon') }}">{{ 'Back to your salon' if tenant else 'Choose your salon' }}</a></p>
 {% elif mode == 'erasure-status' %}
 <h2>{{ 'Live-system deletion completed' if job.completed_at else 'Deletion request received' }}</h2>
 <p>Your online login has been removed and marketing stopped. Names, contact details and date of birth have been removed from the hosted customer record.</p>
