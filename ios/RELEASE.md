@@ -106,9 +106,18 @@ English (U.K.) beta testing notes; no tester invitation has been sent yet.
 The current native app uses Apple's operating-system HTTPS/WebKit encryption
 and no bundled custom encryption library. Its build declaration
 `usesNonExemptEncryption` is false. Reassess if native dependencies change. Because
-the binary currently omits ITSAppUsesNonExemptEncryption, complete this declaration
-for each subsequent upload or add and verify the corresponding Boolean plist key.
+builds up to 5 omitted ITSAppUsesNonExemptEncryption, their declarations were
+completed through App Store Connect. Future generated builds include the Boolean
+NO key and the archive workflow verifies it is false before upload.
 Reference: https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations
+
+Release preparation on 22 December 2026: build 5 is VALID and App Store eligible,
+selected in the unpublished 1.0 draft and assigned to the internal TestFlight
+group (IN_BETA_TESTING). English UK testing notes are saved. Listing metadata,
+age rating, demo review credentials and QR attachment are saved. Free download
+and UK initial availability are configured, with MANUAL release. Native
+screenshots and App Privacy publication remain pending; do not submit until
+those and the remaining physical-device checks are complete.
 
 The 1024px opaque SM app icon is in Assets.xcassets, matching the portal's turquoise
 lettering and navy background. It was generated with the built-in image tool from

@@ -54,6 +54,7 @@ jobs:
           info = plistlib.loads((app / 'Info.plist').read_bytes())
           assert info['CFBundleIdentifier'] == 'uk.co.salonmax.portal'
           assert info['CFBundleVersion'] == os.environ['GITHUB_RUN_NUMBER']
+          assert info['ITSAppUsesNonExemptEncryption'] is False
           assert info['DTSDKName'].startswith('iphoneos26.'), info['DTSDKName']
           assert len(info['UISupportedInterfaceOrientations']) == 4
           assert (app / 'Assets.car').is_file()
