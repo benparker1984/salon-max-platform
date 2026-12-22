@@ -23,11 +23,13 @@ CA92.1 reason for that use and the known collected-data categories above. Verify
 the built app's aggregated privacy report on the selected Xcode SDK, including
 any subsequently added libraries and provider diagnostics.
 
-The initial release uses pay at salon. Do not advertise live card payments until
-configured and verified. If card checkout is enabled later, inspect both the
-payment provider and app privacy declarations. The provider's external checkout
-must not be assumed to mean no financial data is collected: orders, amount,
-status and purchase history remain in Salon Max.
+Ultra Violet has enabled and tested live Stripe checkout; payment availability
+is configured separately for every salon. The isolated Apple demo uses pay at
+salon. Stripe receives payment information through its external checkout;
+orders, amount, status and purchase history remain in Salon Max. Resend handles
+transactional account/reset emails using the verified mail.salonmax.co.uk
+domain, with replies directed to salonmaxcontrols@gmail.com. Include actual
+provider processing and retained delivery/security logs in the final inventory.
 
 Privacy policy URL: https://www.salonmax.co.uk/salon/privacy
 Support URL: https://www.salonmax.co.uk/salon/support

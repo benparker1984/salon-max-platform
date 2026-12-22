@@ -39,5 +39,14 @@ and QR destinations. The Mac workflows compile and run `SalonScope` navigation
 tests before the full iPhone build. Actual Camera/iOS universal-link routing still
 requires the device checks above after installing the new TestFlight build.
 
-Online card payments are not advertised as enabled in this beta. Record the
-iPhone model, iOS version, app build and any failed step before a wider rollout.
+Ultra Violet has enabled live card payments through its own Stripe account.
+Other salons, including the isolated Apple review demo, have their own payment
+configuration; do not assume checkout is enabled for them. Use sandbox or
+synthetic accounts for further tests unless a real purchase is explicitly agreed.
+
+Operator confirmed iPhone 14, iOS 27.2.1, version 1.0 (4): balance and salon
+binding, synced top-ups and usage, pay-at-salon fulfilment, GBP1 live purchase,
+offline/reconnect, larger text, background privacy screen, cancelling checkout
+without a balance change, and VoiceOver balance/account card/Top up/Help passed.
+The disposable deletion and email reset journeys passed in browser/server checks;
+native email return and deletion/WebKit clearing remain separate pending checks.
