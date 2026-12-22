@@ -13,7 +13,20 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
 
 jobs:
+  credential-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Confirm encrypted demo credential is available
+        env:
+          DEMO_PASSWORD: ${{ secrets.SALONMAX_APPLE_DEMO_PASSWORD }}
+        run: |
+          if [ -z "$DEMO_PASSWORD" ]; then
+            echo 'Required encrypted secret SALONMAX_APPLE_DEMO_PASSWORD is missing from this repository.'
+            exit 1
+          fi
+          echo 'Encrypted demo credential is available; value is not displayed.'
   capture:
+    needs: credential-check
     runs-on: macos-15-intel
     timeout-minutes: 20
     strategy:
@@ -39,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           xcrun simctl list devicetypes
-          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS" in r["name"]))')
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["identifier"].endswith("iOS-26-2")))')
           DEVICE_ID=$(xcrun simctl create SalonMaxCapture "com.apple.CoreSimulator.SimDeviceType.$DEVICE" "$RUNTIME")
           xcrun simctl boot "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
