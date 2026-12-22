@@ -14,10 +14,11 @@ env:
 
 jobs:
   capture:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         device: [iPhone-17-Pro-Max, iPad-Pro-13-inch-M4-16GB]
     steps:
