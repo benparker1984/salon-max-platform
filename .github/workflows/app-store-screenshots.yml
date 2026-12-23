@@ -55,7 +55,7 @@ jobs:
             -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/DemoCapture" CODE_SIGNING_ALLOWED=NO build-for-testing
-      - name: Capture native pages for visual inspection
+      - name: Capture native account pages for visual inspection
         env:
           SALONMAX_DEMO_PASSWORD: ${{ secrets.SALONMAX_APPLE_DEMO_PASSWORD }}
           DEVICE: ${{ matrix.device }}

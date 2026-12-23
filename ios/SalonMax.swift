@@ -176,8 +176,9 @@ struct PortalWebView: UIViewRepresentable {
         private func prepareSyntheticScreenshot(_ view: WKWebView) {
             let environment = ProcessInfo.processInfo.environment
             let base = "/salon/biz_salon-max-apple-review-d/"
+            let currentPath = view.url?.path ?? ""
             guard view.url?.host == "www.salonmax.co.uk",
-                  view.url?.path.hasPrefix(base) == true,
+                  (currentPath == String(base.dropLast()) || currentPath.hasPrefix(base)),
                   let password = environment["SALONMAX_SCREENSHOT_PASSWORD"], !password.isEmpty,
                   let screen = environment["SALONMAX_SCREENSHOT_SCREEN"],
                   ["overview", "card", "courses", "help"].contains(screen),
@@ -202,7 +203,8 @@ struct PortalWebView: UIViewRepresentable {
                 guard result as? String == "ready" else { return }
                 let suffix = screen == "courses" ? "customer/top-up" : screen == "help" ? "customer/information/support" : ""
                 let path = base + suffix
-                if view.url?.path != path {
+                let slashes = CharacterSet(charactersIn: "/")
+                if (view.url?.path ?? "").trimmingCharacters(in: slashes) != path.trimmingCharacters(in: slashes) {
                     view.load(URLRequest(url: URL(string: "https://www.salonmax.co.uk" + path)!))
                     return
                 }
