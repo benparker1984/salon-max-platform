@@ -212,7 +212,34 @@ struct PortalWebView: UIViewRepresentable {
                       const card = document.querySelector('#my-account-card > details');
                       if (card) { card.open = true; document.querySelector('.account-card-qr').scrollIntoView({block:'center'}); }
                     })()
-                    """, completionHandler: nil)
+                    """) { _, _ in self.publishScreenshotReady(view, screen: screen) }
+                } else {
+                    self.publishScreenshotReady(view, screen: screen)
+                }
+            }
+        }
+        private func publishScreenshotReady(_ view: WKWebView, screen: String, attempt: Int = 0) {
+            guard attempt < 40 else { return }
+            let expected = screen == "courses" ? "30 Minute Demo Course" : screen == "help" ? "Help with your account" : "60 available"
+            guard let data = try? JSONSerialization.data(withJSONObject: [expected]),
+                  let text = String(data: data, encoding: .utf8) else { return }
+            let script = """
+            (() => {
+              const ready = document.body.innerText.includes(\(text)[0]);
+              const qr = document.querySelector('.account-card-qr');
+              return ready && (\(screen == "card" ? "true" : "false") ? !!qr && qr.complete && qr.naturalWidth > 0 : true);
+            })()
+            """
+            view.evaluateJavaScript(script) { [weak self, weak view] result, error in
+                guard let self = self, let view = view else { return }
+                if error == nil, result as? Bool == true,
+                   let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+                   let data = try? JSONSerialization.data(withJSONObject: ["screen":screen,"state":"ready"]) {
+                    try? data.write(to: folder.appendingPathComponent("screenshot-ready.json"), options: .atomic)
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        self.publishScreenshotReady(view, screen: screen, attempt: attempt + 1)
+                    }
                 }
             }
         }
