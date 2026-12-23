@@ -13,6 +13,7 @@ final class DemoScreenshots: XCTestCase {
         app.launch()
         let email = app.webViews.textFields.firstMatch
         XCTAssertTrue(email.waitForExistence(timeout: 40))
+        capture(app, "00-login-diagnostic")
         email.tap()
         email.typeText("apple-review@example.com")
         let secret = app.webViews.secureTextFields.firstMatch
