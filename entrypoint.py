@@ -117,6 +117,8 @@ initialise()
 
 @app.before_request
 def hosted_boundaries_and_device_auth():
+    if request.host.split(':', 1)[0].lower() == 'salonmax.co.uk':
+        return redirect('https://www.salonmax.co.uk' + request.full_path.rstrip('?'), code=308)
     path = request.path
     if path.startswith('/commissioning') and not (session.get('platform_admin_authenticated') or session.get('salonmax_platform_authed')):
         return redirect(url_for('salonmax_platform_login', next=request.full_path.rstrip('?')))
