@@ -1,6 +1,6 @@
 # Public website
 
-The root homepage renders website.html without querying customer or salon data. Existing /platform, /platform-login, /salon/ and all tenant account routes remain unchanged. No external analytics, fonts or marketing cookies are introduced.
+The root homepage renders website.html without querying customer or salon data. Existing /platform, /platform-login, /salon/ and all tenant account routes remain unchanged. Public homepage login links are platform management access only; customer access is through each salon’s own QR, invitation or app. No external analytics, fonts or marketing cookies are introduced.
 
 Demo/contact links open the visitor's email app addressed to salonmaxcontrols@gmail.com. The page explicitly explains this; it does not pretend a web form has delivered an enquiry. No new customer-data collection endpoint is introduced.
 
