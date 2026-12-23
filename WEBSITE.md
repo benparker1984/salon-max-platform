@@ -9,3 +9,7 @@ Images: K7 and tower artwork supplied by the owner from matty windows; customer 
 T-Max wording requires a per-installation interface check; no claim that all T-Max integrations are tested. Customer app copy states Apple review is pending; no premature App Store badge. No invented prices, testimonials or customer counts.
 
 Hero update: real synthetic-account phone screen and an AI-generated illustrative till product image (not a photograph of supplied hardware). Public copy uses custom-built Salon Max hardware and owner-supplied 20+ years tanning experience; underlying computer model is not advertised. Queue marketing reflects native session, wait/cooldown and emergency relay-stop controls, qualified by installed configuration.
+
+## Real software screenshots
+
+The screenshot gallery uses the actual native SunbedBoardPage and independent/dashboard.html template, rendered in isolated capture harnesses with synthetic demo fixtures. No live database, uploaded bed artwork or GPIO calls are used. Neutral type placeholders replace bed pictures through empty demo image paths. Scripts are in scripts/capture_website_till.py and capture_website_backoffice.py; local-only capture dependencies are PySide6 Essentials, Addons and WebEngine. Do not install these into the production web runtime. Full-size PNGs are linked from the gallery.
