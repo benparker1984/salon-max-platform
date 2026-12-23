@@ -7,7 +7,7 @@ import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from flask import g, jsonify, redirect, request, session, url_for, Response, abort
+from flask import g, jsonify, redirect, request, session, url_for, Response, abort, render_template
 import provider
 import commissioning
 import bridge
@@ -163,8 +163,9 @@ def sync_commissioning_edits(response):
     return response
 
 
-# The primary /platform is the full recovered provider. Root no longer opens salon trading pages.
-app.view_functions['dashboard'] = lambda: redirect(url_for('salonmax_owner_console'))
+# The public homepage has no dependency on salon/customer data. Existing signed-in
+# consoles and salon entry links retain their own routes and access controls.
+app.view_functions['dashboard'] = lambda: render_template('website.html')
 
 
 @app.get('/healthz')

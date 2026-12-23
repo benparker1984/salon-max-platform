@@ -1,0 +1,9 @@
+# Public website
+
+The root homepage renders website.html without querying customer or salon data. Existing /platform, /platform-login, /salon/ and all tenant account routes remain unchanged. No external analytics, fonts or marketing cookies are introduced.
+
+Demo/contact links open the visitor's email app addressed to salonmaxcontrols@gmail.com. The page explicitly explains this; it does not pretend a web form has delivered an enquiry. No new customer-data collection endpoint is introduced.
+
+Images: K7 and tower artwork supplied by the owner from matty windows; customer app is a real native screenshot of the isolated synthetic Apple review account. K9S product imagery is from KBL's public marketing library at https://media.kbl.de/europe-rest-of-world/aktuelle-solarien-und-collarien/k9s-serie/ (03-k9s-silver-infinite-hybrid-34front-korr.png). WebP copies are compressed for delivery. Product images are illustrative and do not assert manufacturer endorsement or a verified installation for every bed.
+
+T-Max wording requires a per-installation interface check; no claim that all T-Max integrations are tested. Customer app copy states Apple review is pending; no premature App Store badge. No invented prices, testimonials or customer counts.
