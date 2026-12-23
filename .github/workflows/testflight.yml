@@ -60,6 +60,9 @@ jobs:
           assert (app / 'Assets.car').is_file()
           privacy = plistlib.loads((app / 'PrivacyInfo.xcprivacy').read_bytes())
           assert privacy['NSPrivacyTracking'] is False
+          declared = {item['NSPrivacyCollectedDataType'] for item in privacy['NSPrivacyCollectedDataTypes']}
+          assert {'NSPrivacyCollectedDataTypePaymentInfo', 'NSPrivacyCollectedDataTypeOtherDiagnosticData',
+                  'NSPrivacyCollectedDataTypeCoarseLocation'} <= declared
           assert any(item['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryUserDefaults'
                      and 'CA92.1' in item['NSPrivacyAccessedAPITypeReasons']
                      for item in privacy['NSPrivacyAccessedAPITypes'])
