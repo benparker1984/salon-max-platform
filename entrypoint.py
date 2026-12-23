@@ -122,7 +122,7 @@ def hosted_boundaries_and_device_auth():
     path = request.path
     if path.startswith('/commissioning') and not (session.get('platform_admin_authenticated') or session.get('salonmax_platform_authed')):
         return redirect(url_for('salonmax_platform_login', next=request.full_path.rstrip('?')))
-    if provider.APP_ROLE == 'cloud' and path not in {'/', '/robots.txt', '/sitemap.xml', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
+    if provider.APP_ROLE == 'cloud' and path not in {'/', '/tanning-salon-software', '/sunbed-queue-management', '/robots.txt', '/sitemap.xml', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
         abort(404)
     if path.startswith('/commissioning') and request.method == 'GET':
         bridge.to_commissioning(provider, commissioning)
@@ -170,6 +170,22 @@ def sync_commissioning_edits(response):
 app.view_functions['dashboard'] = lambda: render_template('website.html')
 
 
+@app.get('/tanning-salon-software')
+def public_tanning_software():
+    return render_template('website_software.html',
+        title='Tanning Salon Software | Tills, Customer App & Back Office | Salon Max',
+        description='Purpose-built tanning salon software: connected tills, course minutes, online payments, customer QR codes and cloud reporting. See real Salon Max screens.',
+        page_path='/tanning-salon-software')
+
+
+@app.get('/sunbed-queue-management')
+def public_queue_management():
+    return render_template('website_queue.html',
+        title='Sunbed Queue Management Software | Live Room Status | Salon Max',
+        description='Manage your tanning salon queue with live room status, session countdowns, estimated waits and a customer TV display. See the Salon Max till in action.',
+        page_path='/sunbed-queue-management')
+
+
 @app.get('/robots.txt')
 def public_robots():
     # Leave login URLs crawlable so engines can read their noindex response.
@@ -183,6 +199,8 @@ def public_sitemap():
     return Response('''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://www.salonmax.co.uk/</loc></url>
+  <url><loc>https://www.salonmax.co.uk/tanning-salon-software</loc></url>
+  <url><loc>https://www.salonmax.co.uk/sunbed-queue-management</loc></url>
   <url><loc>https://www.salonmax.co.uk/salon/privacy</loc></url>
   <url><loc>https://www.salonmax.co.uk/salon/support</loc></url>
 </urlset>''', mimetype='application/xml')

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }}</title><meta name="description" content="{{ description }}">
+<meta name="robots" content="index, follow, max-image-preview:large"><meta name="theme-color" content="#101716">
+<link rel="canonical" href="https://www.salonmax.co.uk{{ page_path }}">
+<meta property="og:title" content="{{ title }}"><meta property="og:description" content="{{ description }}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Salon Max"><meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://www.salonmax.co.uk{{ page_path }}"><meta property="og:image" content="https://www.salonmax.co.uk/static/website/screenshots/till-queue.png">
+<link rel="icon" href="{{ url_for('static',filename='salon-icon-192.png') }}"><link rel="stylesheet" href="{{ url_for('static',filename='website.css',v='4') }}">
+</head><body><a class="skip" href="#main">Skip to content</a>
+<header class="header">
+  <a class="wordmark" href="/" aria-label="Salon Max home"><span class="mark" aria-hidden="true">S<span>↗</span></span>salon<span class="max">max</span><span class="logo-dot">.</span></a>
+  <nav aria-label="Main navigation"><a href="/tanning-salon-software">Software</a><a href="/sunbed-queue-management">Queue management</a><a href="/#customer-app">Customer app</a><a href="/#hardware">Hardware</a><a href="#contact">Contact</a></nav>
+  <div class="header-actions"><a class="login" href="/platform-login">Platform access <span aria-hidden="true">↗</span></a><a class="button small" href="#contact">Book a demo <span aria-hidden="true">↗</span></a></div>
+</header>
+<main id="main">{% block content %}{% endblock %}
+  <section class="contact-section" id="contact"><div><p class="eyebrow">04 / Let’s build your setup</p><h2>Ready for a<br><em>more connected salon?</em></h2><p>Tell us how many beds, tills and sites you have, and what you use today. We’ll talk you through Salon Max and arrange a demonstration.</p><a class="button lime" href="mailto:salonmaxcontrols@gmail.com?subject=Salon%20Max%20demo%20enquiry&amp;body=Hi%20Salon%20Max%2C%0A%0AI%27d%20like%20to%20arrange%20a%20demo.%0A%0ASalon%20name%3A%0ANumber%20of%20sites%3A%0ANumber%20of%20beds%3A%0ACurrent%20till%20or%20controller%3A%0ABest%20contact%20details%3A%0A">Book a demo by email <span aria-hidden="true">↗</span></a><p class="fine">Opens your email app. You can also email the address below directly.</p></div><aside><span class="contact-symbol" aria-hidden="true">↗</span><p class="eyebrow">Speak to Salon Max</p><a class="email" href="mailto:salonmaxcontrols@gmail.com">salonmaxcontrols@gmail.com</a><p>148 Wallasey Road<br>Wallasey, CH44 9AE<br>United Kingdom</p><a class="text-link light" href="/salon/support">Already a customer? Get support <span aria-hidden="true">↗</span></a></aside></section>
+</main><footer><a class="wordmark" href="/">salon<span class="max">max</span><span class="logo-dot">.</span></a><p>Software for the salon you’re building.</p><nav aria-label="Footer"><a href="/tanning-salon-software">Tanning salon software</a><a href="/sunbed-queue-management">Queue management</a><a href="/platform-login">Platform access</a><a href="/salon/privacy">Privacy</a><a href="/salon/support">Support</a></nav><small>© 2026 Salon Max</small></footer>
+</body></html>
