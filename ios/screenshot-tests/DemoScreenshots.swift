@@ -1,52 +1,33 @@
 import XCTest
 
-// Screenshot-only target. This code is never included in the distributed app.
+// Screenshot-only target. Authentication still uses the ordinary server form.
 final class DemoScreenshots: XCTestCase {
     func testDemoScreens() throws {
         continueAfterFailure = false
-        guard let password = ProcessInfo.processInfo.environment["SALONMAX_DEMO_PASSWORD"],
-              !password.isEmpty else {
+        guard let password = ProcessInfo.processInfo.environment["SALONMAX_DEMO_PASSWORD"], !password.isEmpty else {
             throw XCTSkip("Encrypted demo credential is required for signed-in captures")
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-salonCode", "biz_salon-max-apple-review-d"]
-        app.launch()
-        let email = app.webViews.textFields.firstMatch
-        XCTAssertTrue(email.waitForExistence(timeout: 40))
-        capture(app, "00-login-diagnostic")
-        email.tap()
-        email.typeText("apple-review@example.com")
-        let secret = app.webViews.secureTextFields.firstMatch
-        secret.tap()
-        secret.typeText(password)
-        app.webViews.buttons["Sign in"].tap()
-        XCTAssertTrue(app.webViews.staticTexts["60 available"].waitForExistence(timeout: 40))
-        XCTAssertTrue(app.webViews.staticTexts["Alex Reviewer"].exists)
-        capture(app, "01-account-overview")
-
-        app.webViews.staticTexts["My account card"].tap()
-        let qr = app.webViews.images["Your personal salon account QR code"]
-        XCTAssertTrue(qr.waitForExistence(timeout: 20))
-        app.webViews.firstMatch.swipeUp()
-        capture(app, "02-account-card")
-
-        let topUp = app.webViews.links["Top up now"]
-        for _ in 0..<4 {
-            if topUp.isHittable { break }
-            app.webViews.firstMatch.swipeDown()
+        let screens = [("overview", "01-account-overview", "60 available"),
+                       ("card", "02-account-card", "60 available"),
+                       ("courses", "03-course-catalogue", "30 Minute Demo Course"),
+                       ("help", "04-help", "Help with your account")]
+        for (screen, name, expected) in screens {
+            if app.state != .notRunning { app.terminate() }
+            app.launchArguments = ["-salonCode", "biz_salon-max-apple-review-d"]
+            app.launchEnvironment = ["SALONMAX_SCREENSHOT_PASSWORD": password,
+                                     "SALONMAX_SCREENSHOT_SCREEN": screen]
+            app.launch()
+            let ready = app.webViews.staticTexts[expected].waitForExistence(timeout: 60)
+            if !ready { capture(app, "diagnostic-" + screen) }
+            XCTAssertTrue(ready)
+            if screen == "overview" { XCTAssertTrue(app.webViews.staticTexts["Alex Reviewer"].exists) }
+            if screen == "card" {
+                XCTAssertTrue(app.webViews.images["Your personal salon account QR code"].waitForExistence(timeout: 20))
+            }
+            Thread.sleep(forTimeInterval: 1.5)
+            capture(app, name)
         }
-        topUp.tap()
-        XCTAssertTrue(app.webViews.staticTexts["30 Minute Demo Course"].waitForExistence(timeout: 30))
-        capture(app, "03-course-catalogue")
-
-        let help = app.webViews.links["Help"]
-        for _ in 0..<5 {
-            if help.isHittable { break }
-            app.webViews.firstMatch.swipeUp()
-        }
-        help.tap()
-        XCTAssertTrue(app.webViews.staticTexts["Help with your account"].waitForExistence(timeout: 30))
-        capture(app, "04-help")
     }
 
     private func capture(_ app: XCUIApplication, _ name: String) {

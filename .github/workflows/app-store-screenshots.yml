@@ -55,7 +55,7 @@ jobs:
             -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/DemoCapture" CODE_SIGNING_ALLOWED=NO build-for-testing
-      - name: Capture synthetic customer screens with Simulator UI
+      - name: Capture synthetic customer screens without simulated taps
         env:
           SALONMAX_DEMO_PASSWORD: ${{ secrets.SALONMAX_APPLE_DEMO_PASSWORD }}
           DEVICE: ${{ matrix.device }}

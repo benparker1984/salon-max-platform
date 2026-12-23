@@ -152,18 +152,71 @@ struct PortalWebView: UIViewRepresentable {
         var loadedURL: URL?
         var refresh = 0
         var back = 0
+#if SCREENSHOT_CAPTURE
+        private var screenshotLoginSubmitted = false
+#endif
         init(_ parent: PortalWebView) { self.parent = parent }
         func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             parent.loading = true; parent.failed = false
         }
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
             parent.loading = false; parent.failed = false; parent.canGoBack = view.canGoBack
+#if SCREENSHOT_CAPTURE
+            prepareSyntheticScreenshot(view)
+#endif
             if let path = view.url?.path,
                path.contains("/customer/deletion-status/") || path.hasSuffix("/customer/information/account-deleted") {
                 view.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
                     modifiedSince: .distantPast) {}
             }
         }
+#if SCREENSHOT_CAPTURE
+        // Only compiled by project.screenshots.yml, never by the release project.
+        // Uses the ordinary CSRF-protected login form for one fixed synthetic salon.
+        private func prepareSyntheticScreenshot(_ view: WKWebView) {
+            let environment = ProcessInfo.processInfo.environment
+            let base = "/salon/biz_salon-max-apple-review-d/"
+            guard view.url?.host == "www.salonmax.co.uk",
+                  view.url?.path.hasPrefix(base) == true,
+                  let password = environment["SALONMAX_SCREENSHOT_PASSWORD"], !password.isEmpty,
+                  let screen = environment["SALONMAX_SCREENSHOT_SCREEN"],
+                  ["overview", "card", "courses", "help"].contains(screen),
+                  let data = try? JSONSerialization.data(withJSONObject: ["login": "apple-review@example.com", "password": password]),
+                  let credentials = String(data: data, encoding: .utf8) else { return }
+            let script = """
+            (() => {
+              const login = document.querySelector('input[name="login"]');
+              const password = document.querySelector('input[name="password"]');
+              if (!login || !password) return 'ready';
+              if (\(screenshotLoginSubmitted ? "true" : "false")) return 'login-failed';
+              const credentials = \(credentials);
+              login.value = credentials.login;
+              password.value = credentials.password;
+              login.form.requestSubmit();
+              return 'submitted';
+            })()
+            """
+            view.evaluateJavaScript(script) { [weak self, weak view] result, error in
+                guard error == nil, let self = self, let view = view else { return }
+                if result as? String == "submitted" { self.screenshotLoginSubmitted = true; return }
+                guard result as? String == "ready" else { return }
+                let suffix = screen == "courses" ? "customer/top-up" : screen == "help" ? "customer/information/support" : ""
+                let path = base + suffix
+                if view.url?.path != path {
+                    view.load(URLRequest(url: URL(string: "https://www.salonmax.co.uk" + path)!))
+                    return
+                }
+                if screen == "card" {
+                    view.evaluateJavaScript("""
+                    (() => {
+                      const card = document.querySelector('#my-account-card > details');
+                      if (card) { card.open = true; document.querySelector('.account-card-qr').scrollIntoView({block:'center'}); }
+                    })()
+                    """, completionHandler: nil)
+                }
+            }
+        }
+#endif
         func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failure(error) }
         func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failure(error) }
         private func failure(_ error: Error) {

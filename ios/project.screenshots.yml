@@ -1,5 +1,9 @@
 include: project.yml
 targets:
+  SalonMax:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) SCREENSHOT_CAPTURE"
   SalonMaxScreenshotTests:
     type: bundle.ui-testing
     platform: iOS
