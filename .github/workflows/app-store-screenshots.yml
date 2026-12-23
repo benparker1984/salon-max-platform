@@ -30,7 +30,7 @@ jobs:
   capture:
     needs: credential-check
     runs-on: macos-15-intel
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -66,7 +66,7 @@ jobs:
             exit 1
           fi
           DEVICE_ID=$(python3 ios/screenshot-tests/select_simulator.py)
-          echo 'Simulator selected; Xcode will install and launch the app for UI testing.'
+          python3 ios/screenshot-tests/boot_simulator.py "$DEVICE_ID"
           RUN_SCHEME=ios/SalonMax.xcodeproj/xcshareddata/xcschemes/ScreenshotCapture.xcscheme
           python3 ios/screenshot-tests/prepare_scheme.py "$RUN_SCHEME"
           trap 'rm -f "$RUN_SCHEME"' EXIT
@@ -75,12 +75,19 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DemoCapture" \
             -destination "platform=iOS Simulator,id=$DEVICE_ID" \
             -destination-timeout 300 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/DemoCapture.xcresult"
+      - name: Export capture results and failure summary
+        if: always()
+        run: |
+          if [ ! -d "$RUNNER_TEMP/DemoCapture.xcresult" ]; then exit 0; fi
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/DemoCapture.xcresult"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/DemoCapture.xcresult" \
             --output-path "$RUNNER_TEMP/DemoCaptureAttachments"
           mkdir -p authenticated-screenshots
           find "$RUNNER_TEMP/DemoCaptureAttachments" -name '*.png' -exec cp {} authenticated-screenshots/ \;
       - name: Upload only captured images, never test logs or credentials
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: authenticated-native-${{ matrix.device }}
