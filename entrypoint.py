@@ -122,7 +122,7 @@ def hosted_boundaries_and_device_auth():
     path = request.path
     if path.startswith('/commissioning') and not (session.get('platform_admin_authenticated') or session.get('salonmax_platform_authed')):
         return redirect(url_for('salonmax_platform_login', next=request.full_path.rstrip('?')))
-    if provider.APP_ROLE == 'cloud' and path not in {'/', '/tanning-salon-software', '/sunbed-queue-management', '/robots.txt', '/sitemap.xml', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
+    if provider.APP_ROLE == 'cloud' and path not in {'/', '/ultra-violet-case-study', '/tanning-salon-software', '/sunbed-queue-management', '/robots.txt', '/sitemap.xml', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
         abort(404)
     if path.startswith('/commissioning') and request.method == 'GET':
         bridge.to_commissioning(provider, commissioning)
@@ -186,6 +186,14 @@ def public_queue_management():
         page_path='/sunbed-queue-management')
 
 
+@app.get('/ultra-violet-case-study')
+def public_ultra_violet_case_study():
+    return render_template('website_ultra_violet.html',
+        title='Ultra Violet Case Study | Salon Max in a Real Tanning Salon',
+        description='See the Ultra Violet workflow with Salon Max: customer QR check-in, the till, sunbed queues, customer TV display and connected app course payments.',
+        page_path='/ultra-violet-case-study')
+
+
 @app.get('/robots.txt')
 def public_robots():
     # Leave login URLs crawlable so engines can read their noindex response.
@@ -201,6 +209,7 @@ def public_sitemap():
   <url><loc>https://www.salonmax.co.uk/</loc></url>
   <url><loc>https://www.salonmax.co.uk/tanning-salon-software</loc></url>
   <url><loc>https://www.salonmax.co.uk/sunbed-queue-management</loc></url>
+  <url><loc>https://www.salonmax.co.uk/ultra-violet-case-study</loc></url>
   <url><loc>https://www.salonmax.co.uk/salon/privacy</loc></url>
   <url><loc>https://www.salonmax.co.uk/salon/support</loc></url>
 </urlset>''', mimetype='application/xml')
