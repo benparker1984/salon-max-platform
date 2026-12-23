@@ -120,7 +120,7 @@ def hosted_boundaries_and_device_auth():
     path = request.path
     if path.startswith('/commissioning') and not (session.get('platform_admin_authenticated') or session.get('salonmax_platform_authed')):
         return redirect(url_for('salonmax_platform_login', next=request.full_path.rstrip('?')))
-    if provider.APP_ROLE == 'cloud' and path not in {'/', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
+    if provider.APP_ROLE == 'cloud' and path not in {'/', '/robots.txt', '/sitemap.xml', '/.well-known/apple-app-site-association'} and not path.startswith(('/platform', '/salonmax-platform', '/v1/', '/static/', '/commissioning', '/healthz', '/salon/', '/salonmax-')):
         abort(404)
     if path.startswith('/commissioning') and request.method == 'GET':
         bridge.to_commissioning(provider, commissioning)
@@ -166,6 +166,33 @@ def sync_commissioning_edits(response):
 # The public homepage has no dependency on salon/customer data. Existing signed-in
 # consoles and salon entry links retain their own routes and access controls.
 app.view_functions['dashboard'] = lambda: render_template('website.html')
+
+
+@app.get('/robots.txt')
+def public_robots():
+    # Leave login URLs crawlable so engines can read their noindex response.
+    # robots.txt is discovery guidance, never an access-control mechanism.
+    return Response('User-agent: *\nAllow: /\n\nSitemap: https://www.salonmax.co.uk/sitemap.xml\n',
+                    mimetype='text/plain')
+
+
+@app.get('/sitemap.xml')
+def public_sitemap():
+    return Response('''<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://www.salonmax.co.uk/</loc></url>
+  <url><loc>https://www.salonmax.co.uk/salon/privacy</loc></url>
+  <url><loc>https://www.salonmax.co.uk/salon/support</loc></url>
+</urlset>''', mimetype='application/xml')
+
+
+@app.after_request
+def public_search_visibility(response):
+    path = request.path
+    public_information = path in {'/salon/privacy', '/salon/support'}
+    if not public_information and path.startswith(('/platform', '/salonmax-', '/commissioning', '/v1/', '/salon/', '/healthz', '/.well-known/')):
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response
 
 
 @app.get('/healthz')

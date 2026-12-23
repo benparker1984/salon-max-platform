@@ -13,3 +13,7 @@ Hero update: real synthetic-account phone screen and an AI-generated illustrativ
 ## Real software screenshots
 
 The screenshot gallery uses the actual native SunbedBoardPage and independent/dashboard.html template, rendered in isolated capture harnesses with synthetic demo fixtures. No live database, uploaded bed artwork or GPIO calls are used. Neutral type placeholders replace bed pictures through empty demo image paths. Scripts are in scripts/capture_website_till.py and capture_website_backoffice.py; local-only capture dependencies are PySide6 Essentials, Addons and WebEngine. Do not install these into the production web runtime. Full-size PNGs are linked from the gallery.
+
+## Search visibility
+
+The homepage has its own tanning-software title/description, canonical URL and Organization/WebSite/SoftwareApplication JSON-LD. /sitemap.xml lists only the three public information pages. /robots.txt advertises the sitemap while leaving login URLs crawlable so crawlers can read noindex. Private application, account, API and platform responses use X-Robots-Tag: noindex, nofollow; the platform login also has a meta noindex fallback. Search engines choose final snippets and need to recrawl to replace the old login result. No rankings or instant indexing are promised.
