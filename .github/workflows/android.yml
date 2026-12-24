@@ -21,7 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install Android SDK 36
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Verify salon isolation policy
@@ -40,3 +40,4 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/reports/lint-results-debug.html
           retention-days: 14
+
