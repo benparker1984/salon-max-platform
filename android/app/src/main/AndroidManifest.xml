@@ -6,7 +6,7 @@
       <intent-filter android:autoVerify="true">
         <action android:name="android.intent.action.VIEW"/>
         <category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/>
-        <data android:scheme="https" android:host="www.salonmax.co.uk" android:pathPrefix="/salon/"/>
+        <data android:scheme="https" android:host="www.salonmax.co.uk" android:pathPattern="/salon/.*/customer-entry"/>
       </intent-filter>
     </activity>
   </application>

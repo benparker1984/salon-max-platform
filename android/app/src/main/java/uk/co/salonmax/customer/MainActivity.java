@@ -45,7 +45,7 @@ public final class MainActivity extends ComponentActivity {
         });
         LinearLayout toolbar = new LinearLayout(this); toolbar.setGravity(Gravity.CENTER_VERTICAL);
         back = new Button(this); back.setText("Back"); back.setContentDescription("Go back"); back.setOnClickListener(v -> goBack()); toolbar.addView(back);
-        TextView title = new TextView(this); title.setText("Salon Max"); title.setTextSize(20); toolbar.addView(title, new LinearLayout.LayoutParams(0, 56, 1));
+        TextView title = new TextView(this); title.setText("Salon Max"); title.setTextSize(20); toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         refresh = new Button(this); refresh.setText("Refresh"); refresh.setOnClickListener(v -> { if (web != null) { showWeb(); web.reload(); } }); toolbar.addView(refresh);
         root.addView(toolbar);
         status = new TextView(this); status.setPadding(16, 8, 16, 8); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(status);
@@ -59,7 +59,7 @@ public final class MainActivity extends ComponentActivity {
     private void showSetup() {
         content.removeAllViews(); back.setEnabled(false); refresh.setEnabled(false); status.setText("");
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(32, 36, 32, 32);
-        TextView help = new TextView(this); help.setText("Scan your salonÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s QR code with your phone camera, or enter the salon code they gave you. Only your salon will appear here."); help.setTextSize(18); box.addView(help);
+        TextView help = new TextView(this); help.setText("Scan your salonÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢s QR code with your phone camera, or enter the salon code they gave you. Only your salon will appear here."); help.setTextSize(18); box.addView(help);
         EditText input = new EditText(this); input.setSingleLine(true); input.setHint("Salon code"); input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); box.addView(input);
         Button open = new Button(this); open.setText("Open my salon"); open.setOnClickListener(v -> bindSalon(input.getText().toString().trim())); box.addView(open); content.addView(box);
     }
@@ -71,7 +71,7 @@ public final class MainActivity extends ComponentActivity {
             return;
         }
         if (binding) return;
-        binding = true; status.setText("Checking your salonÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦");
+        binding = true; status.setText("Checking your salonÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦");
         executor.execute(() -> {
             boolean valid = false;
             HttpURLConnection connection = null;
@@ -115,7 +115,7 @@ public final class MainActivity extends ComponentActivity {
                 if (req.hasGesture() && "mailto".equals(req.getUrl().getScheme())) launchExternal(req.getUrl());
                 return true;
             }
-            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { status.setText("Connecting to your salonÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦"); }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { status.setText("Connecting to your salonÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦"); }
             @Override public void onPageFinished(WebView view, String url) {
                 status.setText(""); back.setEnabled(view.canGoBack()); CookieManager.getInstance().flush();
                 
