@@ -1,6 +1,8 @@
 package uk.co.salonmax.customer;
 
 import android.app.*;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import android.os.*;
 import android.content.*;
 import android.graphics.Color;
@@ -15,7 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 /** Native Android container for the same salon-scoped customer portal used on iPhone. */
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
@@ -50,12 +52,14 @@ public final class MainActivity extends Activity {
         content = new FrameLayout(this); root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(root);
         if (salon.isEmpty()) showSetup(); else openPortal();
         handleEntry(getIntent());
-        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::goBack);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() { goBack(); }
+        });
     }
     private void showSetup() {
         content.removeAllViews(); back.setEnabled(false); refresh.setEnabled(false); status.setText("");
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(32, 36, 32, 32);
-        TextView help = new TextView(this); help.setText("Scan your salonÃ¢â‚¬â„¢s QR code with your phone camera, or enter the salon code they gave you. Only your salon will appear here."); help.setTextSize(18); box.addView(help);
+        TextView help = new TextView(this); help.setText("Scan your salonÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢s QR code with your phone camera, or enter the salon code they gave you. Only your salon will appear here."); help.setTextSize(18); box.addView(help);
         EditText input = new EditText(this); input.setSingleLine(true); input.setHint("Salon code"); input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); box.addView(input);
         Button open = new Button(this); open.setText("Open my salon"); open.setOnClickListener(v -> bindSalon(input.getText().toString().trim())); box.addView(open); content.addView(box);
     }
@@ -67,7 +71,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (binding) return;
-        binding = true; status.setText("Checking your salonÃ¢â‚¬Â¦");
+        binding = true; status.setText("Checking your salonÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦");
         executor.execute(() -> {
             boolean valid = false;
             HttpURLConnection connection = null;
@@ -111,7 +115,7 @@ public final class MainActivity extends Activity {
                 if (req.hasGesture() && "mailto".equals(req.getUrl().getScheme())) launchExternal(req.getUrl());
                 return true;
             }
-            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { status.setText("Connecting to your salonÃ¢â‚¬Â¦"); }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { status.setText("Connecting to your salonÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦"); }
             @Override public void onPageFinished(WebView view, String url) {
                 status.setText(""); back.setEnabled(view.canGoBack()); CookieManager.getInstance().flush();
                 
@@ -143,6 +147,5 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handleEntry(intent); }
     private void goBack() { if (web != null && web.canGoBack()) web.goBack(); else finish(); }
-    @Override public void onBackPressed() { goBack(); }
     @Override protected void onDestroy() { destroyed = true; executor.shutdownNow(); if (web != null) { content.removeAllViews(); web.destroy(); } super.onDestroy(); }
 }
