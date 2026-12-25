@@ -528,6 +528,11 @@ def customer_join(tenant):
     from backoffice import valid_email
 
     salon = tenant_record(tenant)
+    pending=session.get('salon_pending_link')
+    qr_link=bool(isinstance(pending,list) and len(pending)==2 and pending[0]==tenant)
+    if qr_link:
+        from customer_linking import read_link, customer
+        handover=read_link(p.get_platform_db(),tenant,digest(pending[1]))
     details = {}
     error = None
     if request.method == "POST":
@@ -536,10 +541,12 @@ def customer_join(tenant):
                    for field in ("full_name", "address_line", "town", "postcode", "phone", "email", "birthday")}
         email = details["email"].lower()
         password = request.form.get("password", "")
-        if (any(not value or len(value) > 150 for field, value in details.items() if field != "email")
+        if (any(len(value)>150 for field,value in details.items() if field!='email') or not details['full_name'] or (not qr_link and any(not details[f] for f in ('address_line','town','postcode','phone')))
                 or not valid_email(email) or not valid_birth_date(details['birthday']) or not 12 <= len(password) <= 128
-                or not 7 <= len(re.sub(r"\D", "", details["phone"])) <= 15):
+                or (details["phone"] and not 7 <= len(re.sub(r"\D", "", details["phone"])) <= 15)):
             error = "Check your contact details and date of birth, and choose a password of 12 to 128 characters."
+        elif qr_link and handover['verified_at'] and details['birthday'] != customer(p.get_platform_db(),tenant,handover['customer_id'])['birthday']:
+            error = 'Your date of birth does not match the salon record. Ask staff to check it before continuing.'
         else:
             throttle(tenant, f"customer-join:{email}")
             account_id = secrets.token_hex(20)
@@ -560,10 +567,13 @@ def customer_join(tenant):
                 clear_customer_session()
                 session["salon_account"] = account_id
                 session["salon_proof"] = digest(password_hash)
+                if qr_link:
+                    from customer_linking import finish_registration_link
+                    if finish_registration_link(tenant,pending[1]):session.pop('salon_pending_link',None)
                 return redirect(url_for("salon.dashboard", tenant=tenant), code=303)
             db.rollback()
             error = "If you already have online access, sign in or reset your password."
-    return page(salon=salon, mode="customer-join", details=details, error=error)
+    return page(salon=salon, mode="customer-join", details=details, error=error, contact_optional=qr_link, qr_link=qr_link)
 
 
 @bp.post("/salon/<tenant>/customer/link")

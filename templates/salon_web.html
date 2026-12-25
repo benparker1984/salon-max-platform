@@ -167,7 +167,8 @@
 <button>Save busyness settings</button>
 </form>
 {% elif mode == 'customer-join' %}
-<h2>Create your online account</h2>
+<h2>{{ "Create your login" if qr_link else "Create your online account" }}</h2>
+{% if qr_link %}<p>Your QR has selected {{ salon.business_name }} and your existing account. Create your login below to connect your minutes.</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -182,7 +183,7 @@
 {% elif mode == 'staff-customer-link' %}
 <h2>Link customer app</h2>
 <p>Salon account: <strong>{{ link_customer.first_name }} {{ link_customer.last_name }}</strong> · {{ link_customer.account_number or link_customer.customer_number }} · Date of birth: {{ link_customer.birthday or 'Not on file' }}</p>
-<p>Ask the customer to register and sign in to this salon in Salon Max. They then scan this private linking QR. Check their identity and the registered email shown below before confirming. Courses cannot be shared.</p>
+<p>Find the customer’s existing record and check their name and identification before showing the QR. They scan it, create their login and see their account. No second staff approval is needed for a verified QR. Courses cannot be shared.</p>
 {% if link_qr %}<img src="data:image/png;base64,{{ link_qr.qr_png }}" width="320" height="320" alt="Private one-use account linking QR code"><p>This code expires in 10 minutes. Keep it on this screen; do not post or print it.</p>{% endif %}
 {% if link_status and link_status.state == 'linked' %}<p role="status">Account linked. The customer's existing minutes and history are now available in their app. No minutes were moved or added.</p>
 {% elif link_status %}
@@ -194,16 +195,17 @@
 <p><a href="{{ url_for('customer_linking.staff_page',tenant=tenant,cid=link_customer.customer_public_id,link_id=link_status.link_id) }}">Check customer's scan</a></p>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link_id" value="{{ link_status.link_id }}"><button name="action" value="cancel">Cancel this code</button></form>
 {% endif %}
-{% if not link_status or link_status.state != 'linked' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="action" value="create">{{ 'Replace linking QR' if link_status else 'Show linking QR' }}</button></form>{% endif %}
+{% if not link_status or link_status.state != 'linked' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><label><input class="checkbox" type="checkbox" name="verified" value="yes" required> I checked this person’s name and identification against this existing account. Show the private QR only to them.</label><button name="action" value="create">{{ 'Replace linking QR' if link_status else 'Show linking QR' }}</button></form>{% endif %}
 {% elif mode == 'claim-customer-link' %}
-<h2>Link your existing salon account</h2><p>You are signed in as {{ link_login }}.</p><p>Only continue if salon staff are showing this code for your own existing account. Staff must confirm the match before you can see any minutes or history. Courses cannot be shared.</p>
-<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="confirm" value="yes">Ask staff to link my account</button></form>
+<h2>Link your existing salon account</h2><p>You are signed in as {{ link_login }}.</p><p>Only continue if salon staff are showing this private code for your own existing account. {% if preverified %}Your identity was checked before staff issued this QR. Your date of birth must match. {% else %}This older code still needs staff confirmation. {% endif %}Courses cannot be shared.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="confirm" value="yes">{{ "Open my account" if preverified else "Ask staff to link my account" }}</button></form>
 <p><a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Cancel and return to my account</a></p>
 {% elif mode == 'customer-unlinked' %}
 <h2>Link your existing account</h2>
 {% if requested %}
-<p role="status">Your salon is checking the match. Your existing minutes and history will appear after staff confirm.</p>
+<p role="status">Your previous linking request has not been confirmed. Ask staff to show a fresh, identity-checked QR from your customer record on the till or in back office, then scan it below.</p>
 <p><a class="app-button qr-action" href="{{ url_for('salon.dashboard',tenant=tenant) }}">Check my account</a></p>
+<p><a class="app-button qr-action" href="{{ url_for('salon.scan_customer_qr',tenant=tenant) }}">Scan a new account QR</a></p>
 {% else %}
 <p>Already have a course or minutes at {{ salon.business_name }}? Scan the personal QR that staff show on the till.</p>
 <p><a class="app-button qr-action" href="{{ url_for('salon.scan_customer_qr',tenant=tenant) }}">Link my existing account · Scan QR</a></p>

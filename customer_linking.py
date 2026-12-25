@@ -1,8 +1,4 @@
-"""Expiring customer-account QR handovers requiring separate staff approval.
-
-Scanning requests a match; it never signs in, moves minutes, or grants access to
-the old record. Only authenticated staff can confirm the exact claimed account.
-"""
+"""Private, one-use staff-verified account handovers; legacy approvals stay supported."""
 import base64
 import hmac
 import io
@@ -24,6 +20,11 @@ def init_schema():
         source text not null, created_at text not null, expires_at text not null,
         claimed_account text references web_accounts(account_id) on delete cascade,
         claimed_at text, approved_at text, revoked_at text)''')
+    db=p.get_platform_db()
+    columns={row['name'] for row in db.execute("select * from pragma_table_info('staff_customer_links')")}
+    for name in ('verified_at','verified_by'):
+        if name not in columns:db.execute('alter table staff_customer_links add column '+name+' text')
+    db.commit()
 
 
 def customer(db, tenant, cid, *, lock=False):
@@ -36,7 +37,7 @@ def customer(db, tenant, cid, *, lock=False):
     return row
 
 
-def mint(db, tenant, cid, source):
+def mint(db, tenant, cid, source, *, verified=False, actor=None):
     record = customer(db, tenant, cid)
     if not web.valid_birth_date(record['birthday']):
         abort(409, 'A valid saved date of birth is required. Staff must verify and correct the salon record in back office first.')
@@ -48,6 +49,10 @@ def mint(db, tenant, cid, source):
                   and approved_at is null and revoked_at is null''', (web.stamp(), tenant, cid))
     db.execute('''insert into staff_customer_links(link_id,tenant,customer_id,source,created_at,expires_at)
                   values(?,?,?,?,?,?)''', (identity, tenant, cid, source, web.stamp(), web.stamp(600)))
+    if verified is True:
+        if not actor:raise ValueError('A verified staff actor is required.')
+        db.execute('update staff_customer_links set verified_at=?,verified_by=? where link_id=?',
+                   (web.stamp(),actor,identity))
     address = 'https://www.salonmax.co.uk/salon/' + tenant + '/customer/link-account/' + token
     import qrcode
     from qrcode.image.pure import PyPNGImage
@@ -121,7 +126,7 @@ def device_link():
         cid = body.get('customer_public_id')
         if not isinstance(cid, str) or not cid or len(cid) > 200:
             abort(400)
-        return jsonify(ok=True, **mint(db, tenant, cid, source))
+        return jsonify(ok=True, **mint(db, tenant, cid, source, verified=body.get('verified') is True, actor=actor))
     row = read_link(db, tenant, body.get('link_id'), source=source, lock=True)
     if body.get('action') == 'approve':
         approve(db, tenant, row, body.get('verified'), actor)
@@ -146,10 +151,15 @@ def staff_page(tenant, cid):
     qr = None
     result = None
     identity = request.values.get('link_id', '')
+    if not identity and request.method=='GET':
+        latest=db.execute('select link_id from staff_customer_links where tenant=? and customer_id=? and revoked_at is null and expires_at>? order by created_at desc limit 1',
+                          (tenant,cid,web.stamp())).fetchone()
+        if latest:identity=latest['link_id']
     if request.method == 'POST':
         web.verify_csrf()
         if request.form.get('action') == 'create':
-            qr = mint(db, tenant, cid, 'web:' + account['account_id'])
+            qr = mint(db, tenant, cid, 'web:' + account['account_id'],
+                      verified=request.form.get('verified') == 'yes', actor=account['account_id'])
             identity = qr['link_id']
         else:
             row = read_link(db, tenant, identity, cid=cid, lock=True)
@@ -166,6 +176,45 @@ def staff_page(tenant, cid):
     db.commit()
     return web.page(salon=salon, mode='staff-customer-link', team_account=account,
                     link_customer=record, link_qr=qr, link_status=result)
+
+
+def claim_account(db, tenant, row, account):
+    profile=db.execute('select * from web_customer_profiles where tenant=? and account_id=?',
+                       (tenant,account['account_id'])).fetchone()
+    if not profile or profile['linked_at'] or not str(account['customer_id']).startswith('pending:'):
+        abort(409, 'This online account is already linked. Use sign-in or password reset.')
+    if row['claimed_account'] and row['claimed_account'] != account['account_id']:
+        abort(410, 'This code has already been used.')
+    if row['approved_at']:
+        abort(410)
+    if not web.matching_registration_birth_date(db,tenant,account['account_id'],row['customer_id'],lock=True):
+        abort(409, 'Your date of birth does not match. Ask staff to check the salon record.')
+    if profile['requested_at'] and not row['claimed_account']:
+        if not row['verified_at']:
+            abort(409, 'Ask staff to verify your identity and show a fresh linking QR.')
+        # A fresh staff-verified handover may replace only this registration's unapproved request.
+        db.execute('update staff_customer_links set revoked_at=? where tenant=? and claimed_account=? and approved_at is null and link_id<>?',
+                   (web.stamp(),tenant,account['account_id'],row['link_id']))
+    record=customer(db,tenant,row['customer_id'])
+    number=record['account_number'] or record['customer_number']
+    if not number:abort(409, 'Staff must assign an account number first.')
+    db.execute('update staff_customer_links set claimed_account=?,claimed_at=? where link_id=?',
+               (account['account_id'],web.stamp(),row['link_id']))
+    db.execute('update web_customer_profiles set requested_at=?,old_account_number=? where tenant=? and account_id=? and linked_at is null',
+               (web.stamp(),number,tenant,account['account_id']))
+    if row['verified_at'] and row['verified_by']:
+        claimed=read_link(db,tenant,row['link_id'],lock=True)
+        approve(db,tenant,claimed,True,row['verified_by'])
+    db.commit()
+
+
+def finish_registration_link(tenant, token):
+    db=p.get_platform_db()
+    row=read_link(db,tenant,web.digest(token),lock=True)
+    if row['verified_at']:
+        claim_account(db,tenant,row,web.member(tenant,{'customer'}))
+        return True
+    return False
 
 
 @bp.route('/salon/<tenant>/customer/link-account/<token>', methods=['GET', 'POST'])
@@ -185,7 +234,7 @@ def claim(tenant, token):
             if row['claimed_account'] or row['approved_at']:
                 abort(410, 'This QR has already been used. Ask staff for a new code.')
             if request.method == 'GET':
-                return web.page(salon=salon, mode='claim-customer-link', link_login=details['email'])
+                return web.page(salon=salon, mode='claim-customer-link', link_login=details['email'], preverified=bool(row['verified_at']))
             web.verify_csrf()
             if request.form.get('confirm') != 'yes':
                 abort(400)
@@ -213,19 +262,10 @@ def claim(tenant, token):
         web.verify_csrf()
         if request.form.get('confirm') != 'yes':
             abort(400)
-        # Prevent a second scanned code from silently replacing a pending request.
-        if profile['requested_at'] and not row['claimed_account']:
-            abort(409, 'You already have a pending link request. Ask staff to review it.')
-        number = customer(db, tenant, row['customer_id'])['account_number'] or customer(db, tenant, row['customer_id'])['customer_number']
-        if not number:
-            abort(409, 'Staff must assign a unique salon account number first.')
-        db.execute('update staff_customer_links set claimed_account=?,claimed_at=? where link_id=?', (account['account_id'], web.stamp(), row['link_id']))
-        db.execute('update web_customer_profiles set requested_at=?,old_account_number=? where tenant=? and account_id=? and linked_at is null',
-                   (web.stamp(), number, tenant, account['account_id']))
-        db.commit()
+        claim_account(db, tenant, row, account)
         return redirect(url_for('salon.dashboard', tenant=tenant), code=303)
     db.commit()
-    return web.page(salon=salon, mode='claim-customer-link', link_login=account['login'])
+    return web.page(salon=salon, mode='claim-customer-link', link_login=account['login'], preverified=bool(row['verified_at']))
 
 
 @bp.after_request

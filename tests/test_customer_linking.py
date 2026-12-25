@@ -368,3 +368,57 @@ def test_account_first_reception_qr_finishes_in_one_salon_and_expired_draft_deni
     with app.app_context():p.platform_execute("update customer_registration_drafts set expires_at='2000-01-01' where draft_id=?",(draft,))
     assert client.post('/salon/'+tenant+'/customer/finish-registration',data=dict(csrf=csrf)).status_code==303
     with client.session_transaction() as state:assert 'salon_account' not in state
+
+
+def test_verified_qr_signup_links_immediately_without_second_staff_approval(platform,handover):
+    h=handover;app,p=platform
+    response=api(h,'create',verified=True)
+    assert response.status_code==200
+    identity=response.json['link_id']
+    path='/salon/'+h['salon']['business']+'/customer/link-account/'+h['tokens'][-1]
+    with app.app_context():before=[dict(r) for r in p.platform_query_all('select * from cloud_customer_minute_ledger where business_account_public_id=?',(h['salon']['business'],))]
+    client=h['device'];response=client.get(path)
+    assert response.status_code==303 and response.location.endswith('/customer/join')
+    form=client.get(response.location)
+    assert 'Create your login' in form.text
+    with client.session_transaction() as state:csrf=state['salon_csrf']
+    result=client.post(response.location,data=dict(csrf=csrf,full_name='QRTEST DISPOSABLE',birthday='1990-02-03',
+        email='scanfirst-'+uuid.uuid4().hex+'@example.invalid',password='disposable-test-password'))
+    assert result.status_code==303
+    page=client.get(result.location)
+    assert page.status_code==200 and '30 available' in page.text and 'checking the match' not in page.text
+    assert api(h,'status',link_id=identity).json['state']=='linked'
+    assert api(h,'create',verified=True).status_code==409
+    with app.app_context():
+        assert [dict(r) for r in p.platform_query_all('select * from cloud_customer_minute_ledger where business_account_public_id=?',(h['salon']['business'],))]==before
+        row=p.platform_query_one('select verified_by,approved_at from staff_customer_links where link_id=?',(identity,))
+        assert row['verified_by'].endswith(':linking-staff') and row['approved_at']
+
+
+def test_fresh_verified_qr_resolves_old_waiting_request_without_moving_minutes(platform,handover):
+    h=handover
+    old,old_path=create(h)
+    assert h['client'].post(old_path,data=dict(csrf='link-test',confirm='yes')).status_code==303
+    assert api(h,'status',link_id=old).json['state']=='awaiting_staff'
+    result=api(h,'create',verified=True)
+    current=result.json['link_id']
+    path='/salon/'+h['salon']['business']+'/customer/link-account/'+h['tokens'][-1]
+    assert h['client'].post(path,data=dict(csrf='link-test',confirm='yes')).status_code==303
+    assert api(h,'status',link_id=current).json['state']=='linked'
+    assert '30 available' in h['client'].get('/salon/'+h['salon']['business']+'/').text
+    assert h['client'].post(path,data=dict(csrf='link-test',confirm='yes')).status_code==409
+
+
+def test_verified_qr_still_blocks_wrong_dob_and_second_customer(platform,handover):
+    h=handover;app,p=platform
+    result=api(h,'create',verified=True)
+    identity=result.json['link_id'];path='/salon/'+h['salon']['business']+'/customer/link-account/'+h['tokens'][-1]
+    with app.app_context():p.platform_execute("update web_customer_profiles set birthday='1990-02-04' where account_id=?",(h['account'],))
+    assert h['client'].post(path,data=dict(csrf='link-test',confirm='yes')).status_code==409
+    assert api(h,'status',link_id=identity).json['state']=='awaiting_scan'
+    client=h['device'];response=client.get(path);client.get(response.location)
+    with client.session_transaction() as state:csrf=state['salon_csrf']
+    response=client.post('/salon/'+h['salon']['business']+'/customer/join',data=dict(csrf=csrf,
+        full_name='Wrong Person',birthday='1990-02-04',email='wrong-'+uuid.uuid4().hex+'@example.invalid',password='disposable-test-password'))
+    assert response.status_code==200 and 'does not match' in response.text
+    with client.session_transaction() as state:assert 'salon_account' not in state

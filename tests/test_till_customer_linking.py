@@ -53,7 +53,10 @@ def test_till_dialog_requires_scan_then_staff_verification_before_approval(qt,re
             dialog=application.activeModalWidget()
             buttons={b.text():b for b in dialog.findChildren(app.QPushButton)}
             dialog.findChild(app.QLineEdit).setText('1234')
+            assert not buttons['Show linking QR'].isEnabled()
+            dialog.findChild(QCheckBox).setChecked(True)
             buttons['Show linking QR'].click()
+            dialog.findChild(QCheckBox).setChecked(False)
             assert not buttons['Confirm account link'].isEnabled()
             buttons["Check customer's scan"].click()
             assert not buttons['Confirm account link'].isEnabled()
