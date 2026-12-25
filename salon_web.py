@@ -5,7 +5,7 @@ import json
 import os
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -122,6 +122,12 @@ def init_schema():
             attempts integer not null
         );
     """)
+    if 'birthday' not in {row['name'] for row in db.execute("select * from pragma_table_info('web_customer_profiles')")}:
+        db.execute("alter table web_customer_profiles add column birthday text not null default ''")
+    db.execute('''create table if not exists customer_link_audit (
+        audit_id text primary key, tenant text not null,
+        account_id text not null references web_accounts(account_id) on delete cascade,
+        customer_id text, actor text not null, action text not null, reason text not null, created_at text not null)''')
     db.commit()
 
 
@@ -270,6 +276,32 @@ def manage(salon, roles, endpoint, team_account=None):
     if request.method == "POST":
         verify_csrf()
         action = request.form.get("action")
+        if action == 'correct-registration-birthday':
+            if 'customer' not in roles or request.form.get('verified') != 'yes':
+                abort(400, 'Verify the customer before correcting a registered date of birth.')
+            birthday = valid_birth_date(request.form.get('birthday', ''))
+            reason = request.form.get('reason', '').strip()
+            identity = request.form.get('account_id', '')
+            if not birthday or not 5 <= len(reason) <= 300 or '\x00' in reason:
+                abort(400, 'Enter a valid date of birth and a correction reason.')
+            db = p.get_platform_db()
+            import storage
+            row = db.execute('''select w.birthday from web_customer_profiles w join web_accounts a
+                on a.tenant=w.tenant and a.account_id=w.account_id
+                where w.tenant=? and w.account_id=? and w.linked_at is null
+                and a.role='customer' and a.disabled=0 and a.customer_id like 'pending:%' ''' +
+                (' for update of w' if storage.postgres() else ''), (tenant, identity)).fetchone()
+            if not row:
+                abort(404)
+            changed = db.execute('update web_customer_profiles set birthday=? where tenant=? and account_id=? and linked_at is null', (birthday, tenant, identity))
+            if changed.rowcount != 1:
+                db.rollback()
+                abort(409, 'The registration changed. Review it again before making a correction.')
+            actor = team_account['account_id'] if team_account else 'platform-owner'
+            record_link_audit(db, tenant, identity, None, actor, 'registration_birth_date_corrected', reason)
+            db.commit()
+            flash('Registered date of birth corrected after staff verification. The account still needs a separate linking approval.', 'customer-link')
+            return redirect(url_for(endpoint, tenant=tenant), code=303)
         if action == "link-customer":
             if "customer" not in roles:
                 abort(403)
@@ -345,7 +377,7 @@ def manage(salon, roles, endpoint, team_account=None):
     link_requests = p.platform_query_all("""
         select profile.*, account.login from web_customer_profiles profile
         join web_accounts account on account.tenant=profile.tenant and account.account_id=profile.account_id
-        where profile.tenant=? and profile.requested_at is not null and profile.linked_at is null
+        where profile.tenant=? and profile.linked_at is null
           and account.role='customer' and account.disabled=0
         order by profile.requested_at
     """, (tenant,)) if "customer" in roles else []
@@ -354,12 +386,41 @@ def manage(salon, roles, endpoint, team_account=None):
                 accounts=[account for account in accounts if account["role"] in roles])
 
 
-def link_customer_record(tenant, *, account_id=None, customer_id=None, verified=False):
+def valid_birth_date(value):
+    try:
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() == value and date(1900, 1, 1) <= parsed <= date.today():
+            return value
+    except (ValueError, TypeError):
+        pass
+    return None
+
+
+def matching_registration_birth_date(db, tenant, account_id, customer_id, *, lock=False):
+    import storage
+    customer = db.execute('''select birthday from cloud_customers where business_account_public_id=?
+        and customer_public_id=? and status='active' ''' + (' for update' if lock and storage.postgres() else ''), (tenant, customer_id)).fetchone()
+    registration = db.execute('select birthday from web_customer_profiles where tenant=? and account_id=?' +
+        (' for update' if lock and storage.postgres() else ''), (tenant, account_id)).fetchone()
+    return bool(customer and registration and valid_birth_date(customer['birthday']) and
+                valid_birth_date(registration['birthday']) and customer['birthday'] == registration['birthday'])
+
+
+def record_link_audit(db, tenant, account_id, customer_id, actor, action, reason=''):
+    db.execute('insert into customer_link_audit values(?,?,?,?,?,?,?,?)',
+        (secrets.token_hex(20), tenant, account_id, customer_id, actor, action, reason, stamp()))
+
+
+def link_customer_record(tenant, *, account_id=None, customer_id=None, verified=False, actor=None):
     if not verified and request.form.get("verified") != "yes":
         abort(400, "Verify the customer's identity and email before linking.")
     account_id = account_id or request.form.get("account_id", "")
     customer_id = customer_id or request.form.get("customer_id", "")
     db = p.get_platform_db()
+    if not matching_registration_birth_date(db, tenant, account_id, customer_id, lock=True):
+        db.rollback()
+        flash('The registered date of birth must exactly match the saved salon record. Staff must verify any correction through the back office before linking.', 'customer-link')
+        return False
     linked = db.execute("""
         update web_customer_profiles set linked_at=?
         where tenant=? and account_id=? and requested_at is not null and linked_at is null
@@ -421,6 +482,10 @@ def link_customer_record(tenant, *, account_id=None, customer_id=None, verified=
     changes = {key: value for key, value in candidates.items() if value and not current[key]}
     if changes:
         save_profile(db, tenant, customer_id, changes)
+    if actor is None:
+        teams = session.get('salon_team_sessions', {}).get(tenant)
+        actor = str(teams[0]) if teams else 'platform-owner'
+    record_link_audit(db, tenant, account_id, customer_id, actor, 'account_link_approved', 'Staff identity and email check; exact date-of-birth match enforced.')
     db.commit()
     flash("Customer account linked. Their existing minutes are now visible online.", "customer-link")
     return True
@@ -436,13 +501,13 @@ def customer_join(tenant):
     if request.method == "POST":
         verify_csrf()
         details = {field: request.form.get(field, "").strip()
-                   for field in ("full_name", "address_line", "town", "postcode", "phone", "email")}
+                   for field in ("full_name", "address_line", "town", "postcode", "phone", "email", "birthday")}
         email = details["email"].lower()
         password = request.form.get("password", "")
         if (any(not value or len(value) > 150 for field, value in details.items() if field != "email")
-                or not valid_email(email) or not 12 <= len(password) <= 128
+                or not valid_email(email) or not valid_birth_date(details['birthday']) or not 12 <= len(password) <= 128
                 or not 7 <= len(re.sub(r"\D", "", details["phone"])) <= 15):
-            error = "Check your contact details and choose a password of 12 to 128 characters."
+            error = "Check your contact details and date of birth, and choose a password of 12 to 128 characters."
         else:
             throttle(tenant, f"customer-join:{email}")
             account_id = secrets.token_hex(20)
@@ -455,10 +520,10 @@ def customer_join(tenant):
             if account.rowcount == 1:
                 db.execute("""
                     insert into web_customer_profiles
-                    (tenant,account_id,full_name,address_line,town,postcode,phone)
-                    values (?,?,?,?,?,?,?)
+                    (tenant,account_id,full_name,address_line,town,postcode,phone,birthday)
+                    values (?,?,?,?,?,?,?,?)
                 """, (tenant, account_id, details["full_name"], details["address_line"],
-                      details["town"], details["postcode"], details["phone"]))
+                      details["town"], details["postcode"], details["phone"], details['birthday']))
                 db.commit()
                 clear_customer_session()
                 session["salon_account"] = account_id
@@ -482,6 +547,31 @@ def request_customer_link(tenant):
         where tenant=? and account_id=? and requested_at is null and linked_at is null
     """, (old_number, stamp(), tenant, account["account_id"]))
     return redirect(url_for("salon.dashboard", tenant=tenant), code=303)
+
+
+@bp.route('/salon/<tenant>/customer/complete-registration', methods=['GET', 'POST'])
+def complete_customer_registration(tenant):
+    salon = tenant_record(tenant)
+    account = member(tenant, {'customer'})
+    db = p.get_platform_db()
+    row = db.execute('select birthday,linked_at from web_customer_profiles where tenant=? and account_id=?', (tenant, account['account_id'])).fetchone()
+    if not row or row['linked_at'] or row['birthday'] or not str(account['customer_id']).startswith('pending:'):
+        abort(409, 'Your registered date of birth is read-only. Ask staff for a correction.')
+    error = None
+    if request.method == 'POST':
+        verify_csrf()
+        birthday = valid_birth_date(request.form.get('birthday', ''))
+        if not birthday:
+            error = 'Enter your date of birth.'
+        else:
+            result = db.execute("update web_customer_profiles set birthday=? where tenant=? and account_id=? and birthday='' and linked_at is null", (birthday, tenant, account['account_id']))
+            if result.rowcount != 1:
+                db.rollback()
+                abort(409)
+            record_link_audit(db, tenant, account['account_id'], None, account['account_id'], 'missing_registration_birth_date_completed')
+            db.commit()
+            return redirect(url_for('salon.dashboard', tenant=tenant), code=303)
+    return page(salon=salon, mode='complete-customer-registration', error=error)
 
 
 @bp.route("/salon/<tenant>/activate/<token>", methods=["GET", "POST"])
@@ -857,7 +947,7 @@ def dashboard(tenant, section):
     account_card = None
     if account["role"] == "customer":
         profile = p.platform_query_one("""
-            select full_name,address_line,town,postcode,phone,requested_at,linked_at
+            select full_name,address_line,town,postcode,phone,birthday,requested_at,linked_at
             from web_customer_profiles where tenant=? and account_id=?
         """, (tenant, account["account_id"]))
         if profile and not profile["linked_at"]:

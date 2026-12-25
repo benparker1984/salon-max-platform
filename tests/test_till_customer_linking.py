@@ -44,7 +44,7 @@ def test_till_dialog_requires_scan_then_staff_verification_before_approval(qt,re
     def fake_call(repo,body):
         calls.append(dict(body))
         if body['action']=='create':return dict(ok=True,link_id='a'*64,qr_png=base64.b64encode(output.getvalue()).decode())
-        if body['action']=='status':return dict(ok=True,state='awaiting_staff',registration=dict(full_name='Registered Customer',login='own@example.test'))
+        if body['action']=='status':return dict(ok=True,state='awaiting_staff',birth_date_matches=True,registration=dict(full_name='Registered Customer',login='own@example.test',birthday='1990-02-03'))
         assert body['action']=='approve' and body['verified'] is True
         return dict(ok=True,state='linked')
     monkeypatch.setattr(links,'call',fake_call)

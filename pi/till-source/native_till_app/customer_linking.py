@@ -28,7 +28,7 @@ def call(repo, body):
     except HTTPError as error:
         messages = {403:'An active staff PIN and paired till are required.',
                     404:'This account or linking code is unavailable for this till.',
-                    409:'The account is already linked or needs review in the back office.',
+                    409:'This account is already linked, or its date of birth is missing or does not match. Review the details in back office.',
                     410:'This linking QR expired or was replaced. Generate a new code.',
                     429:'Too many PIN attempts. Wait before trying again.'}
         raise ScanError(messages.get(error.code, 'Unable to link this account. Check the pending request in the back office.')) from None
@@ -71,7 +71,7 @@ def show_dialog(parent, repo, staff_session, customer_id, background):
     generate = QPushButton('Show linking QR')
     check = QPushButton("Check customer's scan")
     check.setEnabled(False)
-    verified = QCheckBox("I checked this customer's identity and registered email.")
+    verified = QCheckBox("I checked the customer's name, identification and registered email.")
     confirm = QPushButton('Confirm account link')
     confirm.setEnabled(False)
     for widget in (generate, check, verified, confirm):
@@ -108,10 +108,11 @@ def show_dialog(parent, repo, staff_session, customer_id, background):
                     widget.setEnabled(False)
             else:
                 registration = result.get('registration')
-                state['ready'] = bool(registration)
+                state['ready'] = bool(registration) and result.get('birth_date_matches') is True
                 confirm.setEnabled(state['ready'] and verified.isChecked())
                 if registration:
-                    status.setText('Customer requesting the link:\n' + registration['full_name'] + '\n' + registration['login'] + '\nConfirm only if these belong to the customer in front of you.')
+                    status.setText('Customer requesting the link:\n' + registration['full_name'] + '\n' + registration['login'] + '\nRegistered date of birth: ' + str(registration.get('birthday') or 'Missing') +
+                        ('\nExact date-of-birth match confirmed. Check their name and identification before approving.' if state['ready'] else '\nLinking blocked: date of birth is missing or does not match. Staff must review the details in back office.'))
                 else:
                     status.setText('Waiting for the customer to scan and confirm on their phone.')
         except Exception as error:

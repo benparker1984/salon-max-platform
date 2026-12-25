@@ -26,7 +26,7 @@ def handover(platform, salons, monkeypatch):
         cid = p.make_cloud_customer_public_id(salon['business'], 789)
         p.platform_execute("update cloud_customers set account_number='789',customer_number='789',birthday='1990-02-03' where customer_public_id=?", (cid,))
         p.platform_execute("insert into web_accounts(account_id,tenant,login,role,customer_id,password_hash) values(?,?,'new-customer@example.test','customer',?, 'test-hash')", (account, salon['business'], 'pending:' + account))
-        p.platform_execute("insert into web_customer_profiles(tenant,account_id,full_name,address_line,town,postcode,phone) values(?,?,'New Customer','1 Test St','Town','TE1 1ST','07700900123')", (salon['business'], account))
+        p.platform_execute("insert into web_customer_profiles(tenant,account_id,full_name,address_line,town,postcode,phone,birthday) values(?,?,'New Customer','1 Test St','Town','TE1 1ST','07700900123','1990-02-03')", (salon['business'], account))
         p.platform_execute("insert into shared_records(tenant,kind,record_key,payload) values(?,'staff_users','linking-staff',?) on conflict(tenant,kind,record_key) do update set payload=excluded.payload",
             (salon['business'], json.dumps(dict(name='Linking Staff',pin_code='9876',role='staff',is_active=1))))
     client = app.test_client()
@@ -68,6 +68,7 @@ def test_staff_confirmed_link_exposes_existing_balance_without_moving_minutes(pl
     status = api(h, 'status', link_id=identity).json
     assert status['state'] == 'awaiting_staff'
     assert status['registration']['login'] == 'new-customer@example.test'
+    assert status['birth_date_matches'] is True
     assert api(h, 'approve', link_id=identity, verified=False).status_code == 400
     assert api(h, 'approve', link_id=identity, verified=True).json['state'] == 'linked'
     assert api(h, 'approve', link_id=identity, verified=True).json['state'] == 'linked'
@@ -76,6 +77,9 @@ def test_staff_confirmed_link_exposes_existing_balance_without_moving_minutes(pl
         assert [dict(r) for r in p.platform_query_all('select * from cloud_customer_minute_ledger where business_account_public_id=?', (h['salon']['business'],))] == before
         assert p.platform_query_one('select customer_id from web_accounts where account_id=?', (h['account'],))['customer_id'] == h['cid']
         assert p.platform_query_one('select birthday from cloud_customers where customer_public_id=?', (h['cid'],))['birthday'] == '1990-02-03'
+        audits=p.platform_query_all("select actor,action from customer_link_audit where account_id=?", (h['account'],))
+        assert [r['action'] for r in audits]==['account_link_approved']
+        assert audits[0]['actor'].endswith(':linking-staff')
     assert h['client'].post(path, data={'csrf':'link-test','confirm':'yes'}).status_code == 409
     assert api(h, 'create').status_code == 409
 
@@ -136,3 +140,121 @@ def test_signed_out_scan_resumes_after_registration_login(platform, handover):
         state.update(salon_account=h['account'],salon_proof=__import__('salon_web').digest('test-hash'))
     response = client.get('/salon/' + h['salon']['business'] + '/')
     assert response.status_code == 303 and response.location.endswith(path)
+
+
+def test_missing_saved_birth_date_blocks_qr_and_mismatch_blocks_customer_claim(platform,handover):
+    h=handover;app,p=platform
+    with app.app_context():p.platform_execute("update cloud_customers set birthday='' where customer_public_id=?",(h['cid'],))
+    assert api(h,'create').status_code==409
+    with app.app_context():
+        p.platform_execute("update cloud_customers set birthday='1990-02-03' where customer_public_id=?",(h['cid'],))
+        p.platform_execute("update web_customer_profiles set birthday='1991-04-05' where account_id=?",(h['account'],))
+    identity,path=create(h)
+    for method in ('get','post'):
+        response=getattr(h['client'],method)(path,**({'data':{'csrf':'link-test','confirm':'yes'}} if method=='post' else {}))
+        assert response.status_code==409
+        assert '1990-02-03' not in response.text
+    with app.app_context():
+        assert p.platform_query_one('select claimed_account from staff_customer_links where link_id=?',(identity,))['claimed_account'] is None
+        assert p.platform_query_one('select customer_id from web_accounts where account_id=?',(h['account'],))['customer_id'].startswith('pending:')
+
+
+def test_approval_rechecks_birth_date_and_staff_correction_is_audited(platform,handover):
+    h=handover;app,p=platform
+    identity,path=create(h)
+    assert h['client'].post(path,data={'csrf':'link-test','confirm':'yes'}).status_code==303
+    with app.app_context():p.platform_execute("update web_customer_profiles set birthday='1991-04-05' where account_id=?",(h['account'],))
+    assert api(h,'status',link_id=identity).json['birth_date_matches'] is False
+    assert api(h,'approve',link_id=identity,verified=True).status_code==409
+    staff_path='/salon/'+h['salon']['business']+'/access'
+    response=h['salon']['owner'].post(staff_path,data={'csrf':'isolation-test','action':'link-customer','account_id':h['account'],'customer_id':h['cid'],'verified':'yes'})
+    assert response.status_code==303
+    with app.app_context():assert p.platform_query_one('select customer_id from web_accounts where account_id=?',(h['account'],))['customer_id'].startswith('pending:')
+    correction={'csrf':'isolation-test','action':'correct-registration-birthday','account_id':h['account'],'birthday':'1990-02-03','reason':'Identification checked: registration typo','verified':'yes'}
+    assert h['salon']['owner'].post(staff_path,data={**correction,'verified':'no'}).status_code==400
+    assert h['client'].post(staff_path,data=correction).status_code==403
+    assert h['salon']['owner'].post(staff_path,data=correction).status_code==303
+    assert api(h,'approve',link_id=identity,verified=True).json['state']=='linked'
+    with app.app_context():
+        events=p.platform_query_all('select action,actor from customer_link_audit where account_id=? order by created_at,audit_id',(h['account'],))
+        assert {r['action'] for r in events}=={'registration_birth_date_corrected','account_link_approved'}
+        assert all(r['actor'] for r in events)
+
+
+def test_older_pending_registration_can_set_missing_birth_date_only_once(platform,handover):
+    h=handover;app,p=platform
+    with app.app_context():p.platform_execute("update web_customer_profiles set birthday='' where account_id=?",(h['account'],))
+    _,path=create(h)
+    response=h['client'].get(path)
+    assert response.status_code==303 and response.location.endswith('/customer/complete-registration')
+    setup=response.location
+    for value in ('','future','2999-01-01','1990-02-30'):
+        assert h['client'].post(setup,data={'csrf':'link-test','birthday':value}).status_code==200
+    assert h['client'].post(setup,data={'csrf':'link-test','birthday':'1990-02-03'}).status_code==303
+    assert h['client'].post(setup,data={'csrf':'link-test','birthday':'1991-01-01'}).status_code==409
+    assert h['client'].post('/salon/'+h['salon']['business']+'/customer/details',data={'csrf':'link-test','birthday':'1991-01-01'}).status_code==303
+    with app.app_context():assert p.platform_query_one('select birthday from web_customer_profiles where account_id=?',(h['account'],))['birthday']=='1990-02-03'
+
+
+def test_new_registration_requires_valid_birth_date(platform,handover):
+    h=handover;app,p=platform;client=app.test_client()
+    path='/salon/'+h['salon']['business']+'/customer/join'
+    client.get(path)
+    with client.session_transaction() as state:csrf=state['salon_csrf']
+    form=dict(csrf=csrf,full_name='Disposable New Registration',address_line='1 Test Street',town='Test Town',postcode='TE1 1ST',phone='07700900123',email='birth-date-required@example.invalid',password='Disposable password for test')
+    for birthday in ('','2999-01-01','bad-date'):
+        response=client.post(path,data={**form,'birthday':birthday})
+        assert response.status_code==200 and 'Check your contact details and date of birth' in response.text
+    with app.app_context():assert not p.platform_query_one('select account_id from web_accounts where tenant=? and login=?',(h['salon']['business'],form['email']))
+
+
+def test_two_simultaneous_scans_cannot_claim_one_code_for_two_people(platform,handover):
+    from concurrent.futures import ThreadPoolExecutor
+    import salon_web
+    h=handover;app,p=platform;second_id=uuid.uuid4().hex
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role,customer_id,password_hash) values(?,?,'second-claim@example.invalid','customer',?,'test-hash')",(second_id,h['salon']['business'],'pending:'+second_id))
+        p.platform_execute("insert into web_customer_profiles(tenant,account_id,full_name,address_line,town,postcode,phone,birthday) values(?,?,'Second Customer','','','','','1990-02-03')",(h['salon']['business'],second_id))
+    second=app.test_client()
+    with second.session_transaction() as state:state.update(salon_account=second_id,salon_proof=salon_web.digest('test-hash'),salon_csrf='link-test')
+    try:
+        identity,path=create(h)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses=list(pool.map(lambda client:client.post(path,data={'csrf':'link-test','confirm':'yes'}).status_code,[h['client'],second]))
+        assert sorted(responses)==[303,410]
+        with app.app_context():
+            assert p.platform_query_one('select claimed_account from staff_customer_links where link_id=?',(identity,))['claimed_account'] in (h['account'],second_id)
+            assert p.platform_query_one("select count(*) as n from web_accounts where tenant=? and customer_id=?",(h['salon']['business'],h['cid']))['n']==0
+    finally:
+        with app.app_context():
+            p.platform_execute('delete from staff_customer_links where claimed_account=?',(second_id,))
+            p.platform_execute('delete from web_customer_profiles where account_id=?',(second_id,))
+            p.platform_execute('delete from web_accounts where account_id=?',(second_id,))
+
+
+def test_two_simultaneous_staff_approvals_cannot_allocate_one_salon_record_twice(platform,handover):
+    from concurrent.futures import ThreadPoolExecutor
+    import salon_web
+    h=handover;app,p=platform;second_id=uuid.uuid4().hex;tenant=h['salon']['business']
+    with app.app_context():
+        p.platform_execute("insert into web_accounts(account_id,tenant,login,role,customer_id,password_hash) values(?,?,'second-approval@example.invalid','customer',?,'test-hash')",(second_id,tenant,'pending:'+second_id))
+        p.platform_execute("insert into web_customer_profiles(tenant,account_id,full_name,address_line,town,postcode,phone,birthday,old_account_number,requested_at) values(?,?,'Second Customer','','','','','1990-02-03','789',?)",(tenant,second_id,salon_web.stamp()))
+        p.platform_execute("update web_customer_profiles set old_account_number='789',requested_at=? where account_id=?",(salon_web.stamp(),h['account']))
+    with h['salon']['owner'].session_transaction() as state:credentials=dict(state)
+    try:
+        def approve_one(account):
+            client=app.test_client()
+            with client.session_transaction() as state:state.update(credentials)
+            return client.post('/salon/'+tenant+'/access',data={'csrf':'isolation-test','action':'link-customer','account_id':account,'customer_id':h['cid'],'verified':'yes'}).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert list(pool.map(approve_one,[h['account'],second_id]))==[303,303]
+        with app.app_context():
+            assert p.platform_query_one('select count(*) as n from web_accounts where tenant=? and customer_id=?',(tenant,h['cid']))['n']==1
+            assert p.platform_query_one("select count(*) as n from web_customer_pairings where tenant=? and account_number='789'",(tenant,))['n']==1
+            assert p.platform_query_one("select count(*) as n from customer_link_audit where tenant=? and customer_id=? and action='account_link_approved'",(tenant,h['cid']))['n']==1
+            assert p.platform_query_one('select minutes_available from cloud_customer_minute_summary where customer_public_id=?',(h['cid'],))['minutes_available']==30
+    finally:
+        with app.app_context():
+            p.platform_execute('delete from web_customer_pairings where account_id=?',(second_id,))
+            p.platform_execute('delete from web_customer_profiles where account_id=?',(second_id,))
+            p.platform_execute('delete from web_accounts where account_id=?',(second_id,))

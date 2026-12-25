@@ -891,6 +891,8 @@ def test_customer_can_request_link_and_keep_existing_minutes(platform, tenant):
     business, _, terminal, headers = tenant
     assert app.test_client().post("/v1/sync/events/push", json=sale(terminal), headers=headers).status_code == 200
     customer_id = p.make_cloud_customer_public_id(business, 123)
+    with app.app_context():
+        p.platform_execute("update cloud_customers set birthday='1990-02-03' where customer_public_id=?", (customer_id,))
     path = f"/salon/{business}/customer"
     browser = app.test_client()
     browser.get(path + "/join")
@@ -899,7 +901,7 @@ def test_customer_can_request_link_and_keep_existing_minutes(platform, tenant):
     result = browser.post(path + "/join", data={
         "csrf": csrf, "full_name": "Link Test", "address_line": "1 Test Street", "town": "Test Town",
         "postcode": "AB1 2CD", "phone": "01234567890", "email": "link-test@example.invalid",
-        "password": "New customer password",
+        "password": "New customer password", "birthday":"1990-02-03",
     }, follow_redirects=True)
     assert b"Link my old salon account" in result.data
     assert b"30 available" not in result.data

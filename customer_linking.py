@@ -37,7 +37,9 @@ def customer(db, tenant, cid, *, lock=False):
 
 
 def mint(db, tenant, cid, source):
-    customer(db, tenant, cid)
+    record = customer(db, tenant, cid)
+    if not web.valid_birth_date(record['birthday']):
+        abort(409, 'A valid saved date of birth is required. Staff must verify and correct the salon record in back office first.')
     if db.execute('select 1 from web_accounts where tenant=? and customer_id=?', (tenant, cid)).fetchone():
         abort(409, 'This salon account already has online access. Use sign-in or password reset instead.')
     token = secrets.token_urlsafe(32)
@@ -68,23 +70,26 @@ def read_link(db, tenant, identity, *, source=None, cid=None, lock=False):
 
 
 def status(db, tenant, row):
-    account = db.execute('''select a.login,w.full_name from web_accounts a join web_customer_profiles w
+    account = db.execute('''select a.login,w.full_name,w.birthday from web_accounts a join web_customer_profiles w
         on w.tenant=a.tenant and w.account_id=a.account_id
         where a.tenant=? and a.account_id=? and a.role='customer' and a.disabled=0''',
         (tenant, row['claimed_account'])).fetchone() if row['claimed_account'] else None
     return dict(link_id=row['link_id'], expires_at=row['expires_at'],
                 state='linked' if row['approved_at'] else 'awaiting_staff' if account else 'awaiting_scan',
+                birth_date_matches=bool(account and web.matching_registration_birth_date(db, tenant, row['claimed_account'], row['customer_id'])),
                 registration=dict(account) if account else None)
 
 
-def approve(db, tenant, row, verified):
+def approve(db, tenant, row, verified, actor):
     if verified is not True or not row['claimed_account']:
         abort(400, 'Verify the customer and their registered email before confirming the match.')
     if row['approved_at']:
         return
     customer(db, tenant, row['customer_id'], lock=True)
+    if not web.matching_registration_birth_date(db, tenant, row['claimed_account'], row['customer_id'], lock=True):
+        abort(409, 'The registered date of birth must exactly match the saved salon record. Staff must verify any correction in the back office.')
     db.execute('update staff_customer_links set approved_at=? where link_id=?', (web.stamp(), row['link_id']))
-    if not web.link_customer_record(tenant, account_id=row['claimed_account'], customer_id=row['customer_id'], verified=True):
+    if not web.link_customer_record(tenant, account_id=row['claimed_account'], customer_id=row['customer_id'], verified=True, actor=actor):
         abort(409, 'The account could not be linked. Check the pending request in the back office.')
 
 
@@ -108,7 +113,7 @@ def device_link():
     body = request.get_json(silent=True) or {}
     if not isinstance(body, dict):
         abort(400)
-    staff_pin(tenant, source, body.get('pin_code'))
+    actor = source + ':' + staff_pin(tenant, source, body.get('pin_code'))
     db = p.get_platform_db()
     if body.get('action') == 'create':
         cid = body.get('customer_public_id')
@@ -117,7 +122,7 @@ def device_link():
         return jsonify(ok=True, **mint(db, tenant, cid, source))
     row = read_link(db, tenant, body.get('link_id'), source=source, lock=True)
     if body.get('action') == 'approve':
-        approve(db, tenant, row, body.get('verified'))
+        approve(db, tenant, row, body.get('verified'), actor)
         row = read_link(db, tenant, row['link_id'], source=source)
     elif body.get('action') == 'cancel':
         db.execute('update staff_customer_links set revoked_at=? where link_id=?', (web.stamp(), row['link_id']))
@@ -147,7 +152,7 @@ def staff_page(tenant, cid):
         else:
             row = read_link(db, tenant, identity, cid=cid, lock=True)
             if request.form.get('action') == 'approve':
-                approve(db, tenant, row, request.form.get('verified') == 'yes')
+                approve(db, tenant, row, request.form.get('verified') == 'yes', account['account_id'])
             elif request.form.get('action') == 'cancel':
                 db.execute('update staff_customer_links set revoked_at=? where link_id=?', (web.stamp(), identity))
                 db.commit()
@@ -170,6 +175,7 @@ def claim(tenant, token):
         session['salon_pending_link'] = [tenant, token]
         return redirect(url_for('salon.customer_login', tenant=tenant), code=303)
     account = web.member(tenant, {'customer'})
+    web.throttle(tenant, 'account-link-check:' + web.digest(token))
     db = p.get_platform_db()
     row = read_link(db, tenant, web.digest(token), lock=True)
     profile = db.execute('select * from web_customer_profiles where tenant=? and account_id=?', (tenant, account['account_id'])).fetchone()
@@ -179,6 +185,11 @@ def claim(tenant, token):
         abort(410, 'This linking code has already been scanned. Ask staff for a new code.')
     if row['approved_at']:
         abort(410)
+    if not profile['birthday']:
+        session['salon_pending_link'] = [tenant, token]
+        return redirect(url_for('salon.complete_customer_registration', tenant=tenant), code=303)
+    if not web.matching_registration_birth_date(db, tenant, account['account_id'], row['customer_id']):
+        abort(409, 'Your registered date of birth does not match this salon record. Ask staff to verify your identity and review the details in back office. No account has been linked.')
     if request.method == 'POST':
         web.verify_csrf()
         if request.form.get('confirm') != 'yes':

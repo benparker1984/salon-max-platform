@@ -163,6 +163,8 @@
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label>Full name<input name="full_name" autocomplete="name" maxlength="150" value="{{ details.full_name }}" required></label>
+<label>Date of birth<input name="birthday" type="date" autocomplete="bday" value="{{ details.birthday }}" required></label>
+<p>Your date of birth must match the salon's saved record before your account can be linked. Staff must handle any corrections.</p>
 <label>Street address<input name="address_line" autocomplete="street-address" maxlength="150" value="{{ details.address_line }}" required></label>
 <label>Town or city<input name="town" autocomplete="address-level2" maxlength="150" value="{{ details.town }}" required></label>
 <label>Postcode<input name="postcode" autocomplete="postal-code" maxlength="150" value="{{ details.postcode }}" required></label>
@@ -172,6 +174,10 @@
 <button>Create account</button>
 </form>
 <p><a href="{{ url_for('salon.customer_login', tenant=tenant) }}">Back to sign in</a></p>
+{% elif mode == 'complete-customer-registration' %}
+<h2>Complete your registration</h2><p>Please provide your date of birth once. It must match the salon's saved record before linking. It becomes read-only; staff must handle any correction.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Date of birth<input name="birthday" type="date" autocomplete="bday" required></label><button>Save registration date of birth</button></form>
 {% elif mode == 'staff-customer-link' %}
 <h2>Link customer app</h2>
 <p>Salon account: <strong>{{ link_customer.first_name }} {{ link_customer.last_name }}</strong> · {{ link_customer.account_number or link_customer.customer_number }} · Date of birth: {{ link_customer.birthday or 'Not on file' }}</p>
@@ -179,8 +185,10 @@
 {% if link_qr %}<img src="data:image/png;base64,{{ link_qr.qr_png }}" width="320" height="320" alt="Private one-use account linking QR code"><p>This code expires in 10 minutes. Keep it on this screen; do not post or print it.</p>{% endif %}
 {% if link_status and link_status.state == 'linked' %}<p role="status">Account linked. The customer's existing minutes and history are now available in their app. No minutes were moved or added.</p>
 {% elif link_status %}
-{% if link_status.registration %}<h3>Customer requesting the link</h3><p>{{ link_status.registration.full_name }} · {{ link_status.registration.login }}</p>
-<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link_id" value="{{ link_status.link_id }}"><input type="hidden" name="action" value="approve"><label><input class="checkbox" type="checkbox" name="verified" value="yes" required> I checked the customer's identity and registered email and confirm this is their own salon account.</label><button>Confirm account link</button></form>
+{% if link_status.registration %}<h3>Customer requesting the link</h3><p>{{ link_status.registration.full_name }} · {{ link_status.registration.login }} · Registered date of birth: {{ link_status.registration.birthday }}</p>
+{% if link_status.birth_date_matches %}<p>Exact date-of-birth match confirmed by the server. Compare the person's name and identification as well; date of birth alone is not proof of identity.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link_id" value="{{ link_status.link_id }}"><input type="hidden" name="action" value="approve"><label><input class="checkbox" type="checkbox" name="verified" value="yes" required> I compared the customer's name and identification with the existing record and confirmed they control the registered email. This is their own account.</label><button>Confirm account link</button></form>
+{% else %}<p role="alert">Date of birth is missing or does not match. Linking is blocked. Staff must verify and correct the details in back office before proceeding.</p>{% endif %}
 {% else %}<p role="status">Waiting for the customer to scan and confirm on their phone.</p>{% endif %}
 <p><a href="{{ url_for('customer_linking.staff_page',tenant=tenant,cid=link_customer.customer_public_id,link_id=link_status.link_id) }}">Check customer's scan</a></p>
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link_id" value="{{ link_status.link_id }}"><button name="action" value="cancel">Cancel this code</button></form>
@@ -192,6 +200,7 @@
 <p><a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Cancel and return to my account</a></p>
 {% elif mode == 'customer-unlinked' %}
 <h2>Your salon account</h2>
+{% if not details.birthday %}<p><a href="{{ url_for('salon.complete_customer_registration',tenant=tenant) }}">Complete your registration date of birth before linking</a></p>{% else %}<p>Registered date of birth: {{ details.birthday }}. Staff must handle corrections.</p>{% endif %}
 <p>At the till, ask staff to find your existing salon account and show its private linking QR. Use the QR scanner in the app toolbar, then ask staff to confirm the match. Your existing minutes stay on the same salon account.</p>
 {% include 'customer_details.html' %}
 <p>Your registered name, email and date of birth are read-only. Ask salon staff to make corrections through the back office. Courses are personal and cannot be shared.</p>
@@ -472,7 +481,7 @@
 <label>Link to share with customers<input readonly value="{{ customer_url }}"></label>
 {% for message in get_flashed_messages(category_filter=['customer-link']) %}<p role="status">{{ message }}</p>{% endfor %}
 {% if 'customer' in roles %}
-<h3>Account link requests</h3>
+<h3>Pending online registrations and link requests</h3>
 {% for item in link_requests %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -480,14 +489,16 @@
 <input type="hidden" name="account_id" value="{{ item.account_id }}">
 <p><strong>{{ item.full_name }}</strong><br>
 {{ item.address_line }}, {{ item.town }}, {{ item.postcode }}<br>
-{{ item.phone }}<br>{{ item.login }}
+{{ item.phone }}<br>{{ item.login }}<br>Registered date of birth: {{ item.birthday or 'Missing — linking blocked' }}
 {% if item.old_account_number %}<br>Old account number: {{ item.old_account_number }}{% endif %}</p>
-<label>Existing salon account<select name="customer_id" required><option value="">Choose an account</option>
+{% if item.requested_at %}<label>Existing salon account<select name="customer_id" required><option value="">Choose an account</option>
 {% for customer in customers %}<option value="{{ customer.customer_public_id }}">{{ customer.first_name }} {{ customer.last_name }} ({{ customer.account_number or customer.customer_number or customer.email }})</option>{% endfor %}
 </select></label>
-<label><input type="checkbox" class="checkbox" name="verified" value="yes" required> I verified the customer's identity and confirmed that they control the email above.</label>
-<button>Link account and existing minutes</button>
+<p>The server requires an exact date-of-birth match and rejects accounts already assigned to someone else.</p>
+<label><input type="checkbox" class="checkbox" name="verified" value="yes" required> I checked the customer's name and identification against the salon record and confirmed they control the email above.</label>
+<button>Link account and existing minutes</button>{% else %}<p>Awaiting the customer's link request.</p>{% endif %}
 </form>
+<details><summary>Staff correction to registered date of birth</summary><p>Only correct a genuine registration mistake after checking identification. This does not approve a link or change the salon record.</p><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="correct-registration-birthday"><input type="hidden" name="account_id" value="{{ item.account_id }}"><label>Correct registered date of birth<input name="birthday" type="date" value="{{ item.birthday }}" required></label><label>Correction reason<input name="reason" minlength="5" maxlength="300" required></label><label><input type="checkbox" class="checkbox" name="verified" value="yes" required> I checked the customer's identification and verified the correction.</label><button>Record verified correction</button></form></details>
 {% else %}<p>No requests waiting.</p>{% endfor %}
 {% endif %}
 {% if invite %}
