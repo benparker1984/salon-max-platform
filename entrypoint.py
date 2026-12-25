@@ -29,6 +29,7 @@ import customer_branding
 import marketing_insights
 import customer_cards
 import customer_onboarding
+import staff_audit
 import customer_linking
 import stripe_connect
 from commercial import bp as commercial_bp
@@ -87,6 +88,7 @@ def initialise():
             customer_privacy.init_schema()
             customer_cards.init_schema()
             customer_linking.init_schema()
+            staff_audit.init_schema()
             stripe_connect.init_schema()
             backoffice_relay.init_schema()
             cloud_office.init_schema()

@@ -54,6 +54,8 @@ class TillRepository:
         from . import shared_state
         with self.connection() as db:
             shared_state.install(db)
+            from . import staff_audit
+            staff_audit.install(db)
 
     def ensure_shared_customer_identity(self):
         with self.connection() as db:
@@ -577,6 +579,9 @@ class TillRepository:
                                ",is_active=? where id=?",
                                (*[item[f] for f in fields],int(item["status"] == "active"),cid))
                 touched.append(cid)
+            if 'staff_audit' in payload:
+                from . import staff_audit
+                staff_audit.import_rows(db,payload['staff_audit'])
         return {"imported_count":len(touched), "customer_ids":touched, "held_customer_ids":sorted(held_customers)}
 
     def apply_cloud_customer_directory(self, payload: dict) -> dict:
@@ -1635,6 +1640,7 @@ class TillRepository:
         account_number: str = "",
         phone: str = "",
         email: str = "",
+        staff_user_id: int | None = None,
     ) -> int:
         with self.connection() as conn:
             conn.execute("begin immediate")
@@ -1651,6 +1657,8 @@ class TillRepository:
                 (number, number, first_name.strip(), last_name.strip(),
                  self.normalise_birthday_input(birthday), phone.strip(), email.strip()),
             ).lastrowid
+            from . import staff_audit
+            staff_audit.created(conn,customer_id,staff_user_id)
         return int(customer_id)
 
     def update_customer(
@@ -1687,16 +1695,12 @@ class TillRepository:
             )
 
     def recent_transactions(self, customer_id: int, limit: int = 20):
-        return self.fetch_all(
-            """
-            select transaction_number, transaction_type, total_amount, payment_method, status, notes, created_at
-            from transactions
-            where customer_id = ?
-            order by id desc
-            limit ?
-            """,
-            (customer_id, limit),
-        )
+        from . import staff_audit
+        with self.connection() as db:staff_audit.install(db)
+        return self.fetch_all("""select t.transaction_number,t.transaction_type,t.total_amount,t.payment_method,
+            t.status,t.notes,t.created_at,coalesce(t.staff_name_snapshot,s.name,'Not recorded (legacy)') as staff_name
+            from transactions t left join staff_users s on s.id=t.staff_user_id
+            where t.customer_id=? order by t.id desc limit ?""",(customer_id,limit))
 
     def transaction_receipt_data(self, transaction_id: int):
         transaction = self.fetch_one(

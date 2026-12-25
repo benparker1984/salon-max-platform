@@ -52,7 +52,7 @@
                     <th>Total</th>
                     <th>Payment</th>
                     <th>Date</th>
-                    <th>Notes</th>
+                    <th>Served by</th><th>Notes</th>
                 </tr>
             </thead>
             <tbody>
@@ -63,11 +63,12 @@
                     <td>GBP {{ "%.2f"|format(transaction.total_amount) }}</td>
                     <td>{{ transaction.payment_method|title }}</td>
                     <td>{{ transaction.created_at|localdt }}</td>
-                    <td>{{ transaction.notes or "-" }}</td>
+                    <td>{{ transaction.staff_name or "Not recorded (legacy)" }}</td><td>{{ transaction.notes or "-" }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
 </div>
+{% include 'customer_staff_history.html' %}
 {% endblock %}

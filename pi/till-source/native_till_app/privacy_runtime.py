@@ -45,5 +45,7 @@ def pending(repo):
 def acknowledge(repo,jobs):
     with repo.connection() as db:
         for job in jobs:
+            if db.execute("select 1 from sqlite_master where name='local_customer_staff_audit'").fetchone():
+                db.execute("delete from local_customer_staff_audit where customer_public_id=?",(job["customer_id"],))
             db.execute('''insert into local_privacy_ui_ack values(?,?,?) on conflict(customer_id)
                 do update set version=excluded.version,pid=excluded.pid''',(job['customer_id'],job['version'],os.getpid()))

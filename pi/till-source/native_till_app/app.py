@@ -589,6 +589,9 @@ def register_local_customers(repo: TillRepository):
     for customer in repo.fetch_all("select * from customers where cloud_public_id is null or cloud_public_id like 'pending_%'"):
         body = {"creation_id":str(customer["cloud_public_id"] or ""),"customer_number":customer["customer_number"],
             "profile":{f:str(customer[f] or "") for f in ("first_name","last_name","birthday","email","phone","postal_address") if f in customer.keys()}}
+        if repo.table_exists('local_customer_staff_audit'):
+            creator=repo.fetch_one("select * from local_customer_staff_audit where customer_local_id=? and action='Customer created' order by occurred_at limit 1",(customer['id'],))
+            if creator and creator['actor_id']:body['created_by']=dict(creator)
         with urlopen(Request(base + "/sync/register-customer",data=json.dumps(body).encode(),headers=headers),timeout=15) as response:
             result = json.load(response)
         if result.get("ok") is not True:
@@ -597,6 +600,8 @@ def register_local_customers(repo: TillRepository):
             db.execute("begin immediate")
             db.execute("update customers set cloud_public_id=?,customer_number=?,account_number=? where id=?",
                 (result["customer_public_id"],result["customer_number"],result["account_number"],customer["id"]))
+            if repo.table_exists('local_customer_staff_audit'):
+                db.execute('update local_customer_staff_audit set customer_public_id=? where customer_local_id=?',(result['customer_public_id'],customer['id']))
             for row in db.execute("select id,payload_json from local_sync_outbox where status!='acknowledged'").fetchall():
                 payload = json.loads(row["payload_json"])
                 if str(payload.get("customer_id")) == str(customer["id"]):
@@ -1258,9 +1263,9 @@ class TransactionHistoryDialog(QDialog):
         title.setProperty("role", "title")
         layout.addWidget(title)
 
-        self.table = QTableWidget(0, 7)
+        self.table = QTableWidget(0, 8)
         self.table.setHorizontalHeaderLabels(
-            ["Date", "Transaction #", "Type", "Payment", "Status", "Amount", "Notes"]
+            ["Date", "Transaction #", "Type", "Payment", "Status", "Amount", "Served by", "Notes"]
         )
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.verticalHeader().setVisible(False)
@@ -1272,6 +1277,20 @@ class TransactionHistoryDialog(QDialog):
         layout.addWidget(close_button, alignment=Qt.AlignmentFlag.AlignRight)
 
         self.load_rows()
+        layout.removeWidget(close_button)
+        layout.addWidget(QLabel("Staff activity — internal only"))
+        from . import staff_audit
+        with repo.connection() as db:staff_audit.install(db)
+        events=repo.fetch_all('select * from local_customer_staff_audit where customer_local_id=? or customer_public_id=(select cloud_public_id from customers where id=?) order by occurred_at desc limit 100',(customer_id,customer_id))
+        audit=QTableWidget(len(events),4)
+        audit.setHorizontalHeaderLabels(['Date','Activity','Staff member','Source'])
+        for index,event in enumerate(events):
+            for col,field in enumerate(('occurred_at','action','staff_name','source')):
+                audit.setItem(index,col,QTableWidgetItem(str(event[field] or 'Not recorded')))
+        audit.resizeColumnsToContents()
+        layout.addWidget(audit)
+        if not events:layout.addWidget(QLabel("No onboarding staff record was captured for this older account."))
+        layout.addWidget(close_button,alignment=Qt.AlignmentFlag.AlignRight)
 
     def load_rows(self):
         rows = self.repo.recent_transactions(self.customer_id, limit=100)
@@ -1284,6 +1303,7 @@ class TransactionHistoryDialog(QDialog):
                 row["payment_method"].replace("_", " ").title(),
                 row["status"].title(),
                 f"GBP {float(row['total_amount'] or 0):.2f}",
+                row["staff_name"],
                 row["notes"] or "-",
             ]
             for col, value in enumerate(values):
@@ -1293,9 +1313,10 @@ class TransactionHistoryDialog(QDialog):
 
 
 class CreateCustomerDialog(QDialog):
-    def __init__(self, repo: TillRepository, parent=None):
+    def __init__(self, repo: TillRepository, parent=None, staff_user_id=None):
         super().__init__(parent)
         self.repo = repo
+        self.staff_user_id = staff_user_id
         self.created_customer_id: Optional[int] = None
         self.setWindowTitle("Create Customer")
         self.resize(520, 360)
@@ -1368,6 +1389,7 @@ class CreateCustomerDialog(QDialog):
             account_number=self.account_input.text(),
             phone=self.phone_input.text(),
             email=self.email_input.text(),
+            staff_user_id=self.staff_user_id,
         )
         self.accept()
 
@@ -3797,7 +3819,7 @@ class CustomerSearchPage(QWidget):
             QMessageBox.information(self, "Customer QR", str(exc))
 
     def create_customer(self):
-        dialog = CreateCustomerDialog(self.repo, self)
+        dialog = CreateCustomerDialog(self.repo, self, staff_user_id=self.session.staff_row["id"] if self.session.staff_row else None)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.created_customer_id is None:
             return
         self.refresh()

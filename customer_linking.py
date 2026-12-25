@@ -59,6 +59,9 @@ def mint(db, tenant, cid, source, *, verified=False, actor=None):
     output = io.BytesIO()
     # Use the declared pure-Python PNG backend, regardless of local Pillow installs.
     qrcode.make(address, border=4, image_factory=PyPNGImage).save(output)
+    import staff_audit
+    staff_audit.record(db,tenant,'qr-issued:'+identity,cid,'QR issued',actor or source,
+                       'Till' if source.startswith('term_') else 'Back office')
     db.commit()
     return dict(link_id=identity, qr_png=base64.b64encode(output.getvalue()).decode(), expires_at=web.stamp(600))
 
@@ -97,6 +100,9 @@ def approve(db, tenant, row, verified, actor):
     if not web.matching_registration_birth_date(db, tenant, row['claimed_account'], row['customer_id'], lock=True):
         abort(409, 'The registered date of birth must exactly match the saved salon record. Staff must verify any correction in the back office.')
     db.execute('update staff_customer_links set approved_at=? where link_id=?', (web.stamp(), row['link_id']))
+    import staff_audit
+    staff_audit.record(db,tenant,'qr-linked:'+row['link_id'],row['customer_id'],'App account linked',actor,
+                       'Till' if row['source'].startswith('term_') else 'Back office')
     if not web.link_customer_record(tenant, account_id=row['claimed_account'], customer_id=row['customer_id'], verified=True, actor=actor):
         abort(409, 'The account could not be linked. Check the pending request in the back office.')
 

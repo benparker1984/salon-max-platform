@@ -4437,7 +4437,7 @@ def transactions_for_day(day_value):
             customers.first_name,
             customers.last_name,
             sites.name as site_name,
-            staff_users.name as staff_name
+            coalesce(transactions.staff_name_snapshot,staff_users.name,'Not recorded (legacy)') as staff_name
         from transactions
         left join customers on customers.id = transactions.customer_id
         left join sites on sites.id = transactions.site_id
@@ -5469,6 +5469,8 @@ def init_db():
     db = connect(DATABASE_PATH, schema="salon_config")
     with open(SCHEMA_PATH, "r", encoding="utf-8") as schema_file:
         db.executescript(schema_file.read())
+    if 'staff_name_snapshot' not in {r['name'] for r in db.execute("select * from pragma_table_info('transactions')")}:
+        db.execute('alter table transactions add column staff_name_snapshot text')
     db.commit()
     db.close()
 
@@ -7616,16 +7618,10 @@ def import_ivy_customers():
 
 
 def customer_transactions(customer_id):
-    return query_all(
-        """
-        select transaction_number, transaction_type, total_amount, payment_method, created_at, notes
-        from transactions
-        where customer_id = ?
-        order by id desc
-        limit 15
-        """,
-        (customer_id,),
-    )
+    return query_all("""select t.transaction_number,t.transaction_type,t.total_amount,t.payment_method,t.created_at,t.notes,
+        coalesce(t.staff_name_snapshot,s.name,'Not recorded (legacy)') as staff_name
+        from transactions t left join staff_users s on s.id=t.staff_user_id
+        where t.customer_id=? order by t.id desc limit 15""",(customer_id,))
 
 
 @app.route("/customers/<int:customer_id>")
@@ -7970,7 +7966,7 @@ def transactions():
             customers.first_name,
             customers.last_name,
             sites.name as site_name,
-            staff_users.name as staff_name
+            coalesce(transactions.staff_name_snapshot,staff_users.name,'Not recorded (legacy)') as staff_name
         from transactions
         left join customers on customers.id = transactions.customer_id
         left join sites on sites.id = transactions.site_id

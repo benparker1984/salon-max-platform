@@ -491,8 +491,9 @@ def customer_state():
         where c.business_account_public_id=?
         order by c.customer_public_id
     """, (tenant,)).fetchall()
+    import staff_audit
     response = jsonify(ok=True, data={"format": "customer-state-v1",
-        "customers": [dict(row) for row in rows]})
+        "customers": [dict(row) for row in rows], "staff_audit":staff_audit.rows(db,tenant)})
     response.headers["Cache-Control"] = "no-store, private"
     return response
 
@@ -541,6 +542,15 @@ def register_customer():
     from customer_privacy import erased
     if erased(db,tenant,row['customer_public_id']):
         return jsonify(ok=False,error="This customer record was erased; create a new account instead."),409
+    import staff_audit
+    creator=body.get('created_by')
+    if isinstance(creator,dict) and creator.get('actor_id'):
+        staff=db.execute("select payload from shared_records where tenant=? and kind='staff_users' and record_key=?",(tenant,creator['actor_id'])).fetchone()
+        if not staff:abort(409,'The creating staff identity needs to sync first.')
+        audit_id=str(creator.get('audit_id') or '')
+        if not re.fullmatch(r'created:[a-f0-9]{32}',audit_id):abort(400)
+        staff_audit.record(db,tenant,audit_id,row['customer_public_id'],'Customer created',creator['actor_id'],'Till',
+            occurred_at=str(creator.get('occurred_at') or p.now_utc_text())[:50], name=str(creator.get('staff_name') or json.loads(staff['payload'])['name'])[:150])
     db.commit()
     response = jsonify(ok=True,customer_public_id=row["customer_public_id"],customer_number=row["customer_number"],account_number=row["account_number"])
     response.headers["Cache-Control"] = "no-store, private"

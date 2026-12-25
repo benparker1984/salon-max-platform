@@ -146,6 +146,7 @@ def projection(db,tenant):
         cid=local_id(db,tenant,'customers',row['customer_public_id']);customers[row['customer_public_id']]=cid
         insert(memory,'customers',dict(row,id=cid,cloud_public_id=row['customer_public_id'],package_minutes=row['minutes'],
             account_balance=float(row['balance']),is_active=int(row['status']=='active')))
+    memory.execute('alter table transactions add column staff_name_snapshot text')
     # Derive accounting views from the original canonical events, not a second balance.
     for event in db.execute("select * from cloud_sync_events where business_account_public_id=? and event_type='transaction.completed' order by id",(tenant,)).fetchall():
         payload=json.loads(event['payload_json']);tid=local_id(db,tenant,'transactions',str(event['id']))
@@ -156,7 +157,7 @@ def projection(db,tenant):
         else:customer_id=customers.get(cid or p.make_cloud_customer_public_id(tenant,payload.get('customer_id')))
         insert(memory,'transactions',{'id':tid,'transaction_number':number,'customer_id':customer_id,
             'terminal_id':terminals.get(event['terminal_device_public_id']),'site_id':terminal_sites.get(event['terminal_device_public_id']),
-            'staff_user_id':ids['staff_users'].get(payload.get('staff_shared_id')),
+            'staff_user_id':ids['staff_users'].get(payload.get('staff_shared_id')),'staff_name_snapshot':payload.get('staff_name'),
             'transaction_type':payload.get('transaction_type','sale'),'total_amount':float(payload.get('total_amount',0)),
             'payment_method':payload.get('payment_method','unknown'),'notes':payload.get('notes',''),
             'created_at':event['occurred_at'],'status':'completed'})
@@ -241,7 +242,8 @@ def read_page(db,scope,path,memory,shared,ids):
             return p.render_template('customers.html',customers=p.query_all("select * from customers where is_active=? and lower(first_name||' '||last_name||' '||coalesce(nullif(account_number,''),customer_number,'')) like ? order by last_name,first_name",(0 if archived else 1,'%'+search.lower()+'%')),archived=archived,search=search,**context)
         customer=p.query_one('select * from customers where id=?',(path.split('/')[-1],))
         if not customer:abort(404)
-        return p.render_template('customer_detail.html',customer=customer,edit_values=customer,transactions=p.customer_transactions(customer['id']),**context)
+        import staff_audit
+        return p.render_template('customer_detail.html',customer=customer,edit_values=customer,transactions=p.customer_transactions(customer['id']),staff_history=staff_audit.rows(db,tenant,customer['cloud_public_id']),**context)
     if path=='store':
         archived=request.args.get('archived')=='1';search=request.args.get('q','')[:100]
         rows=p.query_all("select * from retail_products where is_active=? and lower(name||' '||sku) like ? order by name",(0 if archived else 1,'%'+search.lower()+'%'))
@@ -321,7 +323,7 @@ def mutate(db,scope,path):
         elif path.startswith('customers/') and len(path.split('/'))==3 and path.split('/')[1].isdigit():
             import customer_profiles
             from customer_privacy import erased
-            _,lid,action=path.split('/');cid=public_id(db,tenant,'customers',lid);destination='customers/'+lid
+            _,lid,action=path.split('/');cid=public_id(db,tenant,'customers',lid);destination='customers/'+lid;details={'customer_id':cid}
             row=db.execute('select * from cloud_customers where business_account_public_id=? and customer_public_id=?',(tenant,cid)).fetchone()
             if not row or erased(db,tenant,cid):abort(409,'This customer account has been erased.')
             if action=='details':customer_profiles.save_profile(db,tenant,cid,{k:form.get(k,'') for k in customer_profiles.LIMITS},expected=row['profile_synced_at'])
@@ -342,7 +344,7 @@ def mutate(db,scope,path):
             else:abort(404)
         elif path=='customers/create':
             import customer_profiles
-            cid=customer_create(db,tenant,{k:form.get(k,'') for k in customer_profiles.LIMITS});destination='customers/'+str(local_id(db,tenant,'customers',cid))
+            cid=customer_create(db,tenant,{k:form.get(k,'') for k in customer_profiles.LIMITS});destination='customers/'+str(local_id(db,tenant,'customers',cid));details={'customer_id':cid}
         elif path=='customers/import-ivy':
             import re
             lines=form.get('ivy_export_text','').splitlines()
@@ -391,6 +393,10 @@ def mutate(db,scope,path):
             if details.get('archived_delete'):notice='Staff personal details removed. An anonymous archived reference remains for financial history across connected tills.'
     except (ValueError,KeyError,TypeError,OverflowError) as error:
         db.rollback();abort(409,str(error))
+    if details.get('customer_id'):
+        import staff_audit
+        action={'create':'Customer created','details':'Customer details corrected','archive':'Customer status changed','topup-minutes':'Minutes adjusted'}.get(path.split('/')[-1],'Customer updated')
+        staff_audit.record(db,tenant,'office:'+operation,details['customer_id'],action,scope['account']['account_id'],'Back office')
     details['return_path']=destination
     queued=db.execute('select device,action from remote_till_commands where tenant=? and command_id=?',(tenant,operation)).fetchone()
     if queued:details.update(device=queued['device'],action=form.get('action') if path=='support/action' else queued['action'])
