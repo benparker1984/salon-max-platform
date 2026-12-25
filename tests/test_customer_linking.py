@@ -1,4 +1,5 @@
 import json
+import base64
 import secrets
 import uuid
 from types import SimpleNamespace
@@ -50,6 +51,7 @@ def create(h):
     response = api(h, 'create')
     assert response.status_code == 200, response.text
     assert response.json['qr_png']
+    assert base64.b64decode(response.json['qr_png']).startswith(b'\x89PNG\r\n\x1a\n')
     assert h['tokens'][-1] not in response.text
     return response.json['link_id'], '/salon/' + h['salon']['business'] + '/customer/link-account/' + h['tokens'][-1]
 

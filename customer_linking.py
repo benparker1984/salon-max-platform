@@ -50,8 +50,10 @@ def mint(db, tenant, cid, source):
                   values(?,?,?,?,?,?)''', (identity, tenant, cid, source, web.stamp(), web.stamp(600)))
     address = 'https://www.salonmax.co.uk/salon/' + tenant + '/customer/link-account/' + token
     import qrcode
+    from qrcode.image.pure import PyPNGImage
     output = io.BytesIO()
-    qrcode.make(address, border=4).save(output, format='PNG')
+    # Use the declared pure-Python PNG backend, regardless of local Pillow installs.
+    qrcode.make(address, border=4, image_factory=PyPNGImage).save(output)
     db.commit()
     return dict(link_id=identity, qr_png=base64.b64encode(output.getvalue()).decode(), expires_at=web.stamp(600))
 
