@@ -5,6 +5,7 @@
 {% endif %}
 {% endfor %}
 {% if account.role == 'owner' %}
+<a href="{{ url_for('salon.customer_qr', tenant=salon.business_account_public_id) }}" {% if request.endpoint == 'salon.customer_qr' %}aria-current="page"{% endif %}>Reception QR codes</a>
 <a href="{{ url_for('privacy.manage_requests', tenant=salon.business_account_public_id) }}">Privacy requests</a>
 <a href="{{ url_for('marketing.campaigns', tenant=salon.business_account_public_id) }}" {% if request.endpoint == 'marketing.campaigns' %}aria-current="page"{% endif %}>Marketing</a>
 <a href="{{ url_for('insights.page',tenant=salon.business_account_public_id) }}">Marketing Insights</a>
