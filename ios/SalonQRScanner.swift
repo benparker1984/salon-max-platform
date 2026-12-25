@@ -64,7 +64,7 @@ struct SalonQRScanner: View {
         } else { permitted = status == .authorized }
         showSettings = !permitted
         if !permitted {
-            message = "Camera access is needed to scan your salon's QR code. Allow access in Settings, or enter your salon code manually."
+            message = "Camera access is needed to scan QR codes. Tap Open camera settings to allow access, then try again."
         } else { message = "Point your camera at the QR code supplied by your salon." }
     }
 }
