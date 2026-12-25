@@ -11,6 +11,7 @@ struct PortalView: View {
     @State private var selection = ""
     @State private var setupError = ""
     @State private var bindingSalon = false
+    @State private var showScanner = false
     @State private var linkMessage = false
     @State private var loading = true
     @State private var failed = false
@@ -25,7 +26,10 @@ struct PortalView: View {
                 if salonCode.isEmpty {
                     Form {
                         Section("Your salon") {
-                            Text("Scan your salon's QR code with the iPhone camera, or enter the code your salon gave you. Only your salon will appear here.")
+                            Text("Tap Scan salon QR code to use your camera, or enter the code your salon gave you. Only your salon will appear here.")
+                            Button { showScanner = true } label: {
+                                Label("Scan salon QR code", systemImage: "qrcode.viewfinder")
+                            }.disabled(bindingSalon)
                             TextField("Salon code", text: $selection)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                             Button(bindingSalon ? "Checking salon…" : "Open my salon") {
@@ -74,6 +78,12 @@ struct PortalView: View {
             .onOpenURL { url in
                 guard let code = SalonScope.entryCode(url) else { return }
                 Task { await bindSalon(code) }
+            }
+            .sheet(isPresented: $showScanner) {
+                SalonQRScanner { code in
+                    selection = code
+                    Task { await bindSalon(code) }
+                }
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 guard let url = activity.webpageURL, let code = SalonScope.entryCode(url) else { return }

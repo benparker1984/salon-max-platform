@@ -9,6 +9,7 @@ targets:
     sources:
       - SalonMax.swift
       - SalonScope.swift
+      - SalonQRScanner.swift
       - Assets.xcassets
       - path: PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -21,10 +22,11 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Salon Max
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan your salon's QR code to connect Salon Max to your salon.
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "1.0.1"
         CURRENT_PROJECT_VERSION: "1"
 schemes:
   SalonMax:

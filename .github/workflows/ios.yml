@@ -2,6 +2,10 @@ name: iPhone build
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
 
 permissions:
   contents: read
@@ -16,7 +20,7 @@ concurrency:
 jobs:
   simulator:
     name: Compile iPhone simulator app
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

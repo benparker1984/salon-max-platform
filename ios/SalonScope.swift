@@ -1,6 +1,10 @@
 import Foundation
 
 enum SalonScope {
+    static func scannedCode(_ value: String) -> String? {
+        guard value.count <= 2048, let url = URL(string: value) else { return nil }
+        return entryCode(url)
+    }
     static func validCode(_ code: String) -> Bool {
         code.range(of: #"^[a-zA-Z0-9_-]{1,100}$"#, options: .regularExpression) == code.startIndex..<code.endIndex
     }
