@@ -65,7 +65,7 @@
 <p>Minimal deletion references are kept for as long as an old till or recovery copy could be restored. The salon retains de-identified financial and minute records while they are needed for accounting and reconciliation, and must review that continuing need. They are not used to contact you or rebuild your profile.</p>
 <p>Managed backups expire after 90 days. Until expiry they are kept beyond normal use for recovery only. If the backup PC is off, physical cleanup resumes when it next runs. A restored copy must have the current deletion journal reapplied before use. Offline tills are cleared when they reconnect, with outstanding copies shown on your private deletion status page. We aim to handle deletion requests without undue delay and within one month.</p>
 <h3>Your choices and rights</h3>
-<p>You can view and correct your details in the app, change marketing preferences, and delete your account. You may also ask for access, a copy of your data, correction, restriction or erasure, and object to processing where applicable. Contact your salon or Salon Max support. You may complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>
+<p>You can view your details, update your phone, address and date of birth, change marketing preferences, and delete your account in the app. Ask your salon to correct your registered name or email address. You may also ask for access, a copy of your data, correction, restriction or erasure, and object to processing where applicable. Contact your salon or Salon Max support. You may complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>
 <p>The service uses essential session cookies to sign you in and keep forms secure. Private account pages are not saved for offline viewing. No advertising-tracking SDK is included in the Salon Max iPhone app. The app does not make automated decisions about your eligibility to tan; salon staff remain responsible for eligibility and safety checks.</p>
 <p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') if tenant else url_for('salon.app_support') }}">Privacy questions and support</a></p>
 {% elif topic == 'support' %}
@@ -175,6 +175,7 @@
 {% elif mode == 'customer-unlinked' %}
 <h2>Your salon account</h2>
 {% include 'customer_details.html' %}
+<p>Your registered name and email addresses are read-only. Contact your salon if they need correcting. Courses are personal and cannot be shared.</p>
 {% if requested %}
 <p>Your request is with the salon. Once they confirm the match, your existing minutes and history will appear here.</p>
 {% else %}
@@ -264,10 +265,7 @@
 <form method="post" action="{{ url_for('salon.edit_customer_details', tenant=tenant) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <input type="hidden" name="profile_version" value="{{ details.profile_synced_at }}">
-<label>First name<input name="first_name" maxlength="100" value="{{ details.first_name }}" required></label>
-<label>Last name<input name="last_name" maxlength="100" value="{{ details.last_name }}" required></label>
 <label>Date of birth<input type="date" name="birthday" value="{{ details.birthday }}"></label>
-<label>Contact email<input type="email" name="email" maxlength="254" value="{{ details.email }}"></label>
 <label>Phone<input type="tel" name="phone" maxlength="50" value="{{ details.phone }}"></label>
 <label>Postal address<textarea name="postal_address" maxlength="500">{{ details.postal_address }}</textarea></label>
 <button>Save customer details</button>

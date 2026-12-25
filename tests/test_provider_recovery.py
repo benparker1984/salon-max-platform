@@ -998,12 +998,13 @@ def test_shared_profile_edit_and_till_sync(platform, tenant):
         for value in (b"Till name Customer", b"2000-05-12", b"contact@example.invalid", b"30 available"):
             assert value in page
         version = till.get(path, headers=headers).json["profiles"][0]["profile_synced_at"]
-        form = {"csrf": "profile-test", "profile_version": version, "first_name": "Portal name", "email": ""}
+        form = {"csrf": "profile-test", "profile_version": version, "phone": "07700900123"}
         assert browser.post(f"/salon/{business}/customer/details", data=form).status_code == 303
         assert till.post(path, json=update, headers=headers).status_code == 200
         assert till.post("/v1/sync/events/push", json=sale(terminal, "later-sale"), headers=headers).status_code == 200
         row = till.get(path, headers=headers).json["profiles"][0]
-        assert row["first_name"] == "Portal name" and row["email"] == ""
+        assert row["first_name"] == "Till name" and row["email"] == "contact@example.invalid"
+        assert row["phone"] == "07700900123"
         assert row["birthday"] == "2000-05-12"
         assert b"60 available" in browser.get(f"/salon/{business}/").data
         for status, expected_code in (("archived", 403), ("active", 200)):

@@ -763,7 +763,11 @@ def edit_customer_details(tenant):
         abort(403)
     db = p.get_platform_db()
     try:
-        save_profile(db, tenant, account["customer_id"], request.form,
+        if any(field in request.form for field in ("first_name", "last_name", "email", "login", "full_name", "login_email")):
+            raise ProfileError("Your registered name and email cannot be changed in the app. Contact your salon for a correction. Courses are personal and cannot be shared.")
+        changes = {field: request.form[field] for field in ("birthday", "phone", "postal_address")
+                   if field in request.form}
+        save_profile(db, tenant, account["customer_id"], changes,
                      expected=request.form.get("profile_version", ""))
         db.commit()
         flash("Customer details saved.", "profile")
