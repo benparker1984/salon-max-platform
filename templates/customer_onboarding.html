@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Create account | Salon Max</title><link rel="stylesheet" href="{{ url_for('static',filename='salon-web.css') }}"></head>
+<body><main><header><span>Salon Max</span><h1>{{ salon.business_name if salon else 'Your salon, connected' }}</h1></header>
+{% if salon %}
+<h2>Connect my account</h2><p>Your QR has selected {{ salon.business_name }}.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Connect to {{ salon.business_name }}</button></form>
+{% elif draft %}
+<h2>Your account is ready to connect</h2><p>Choose one option and scan a QR. Your salon is selected automatically.</p>
+<p><a class="app-button qr-action" href="https://www.salonmax.co.uk/salon/scan-qr">Link my existing account</a></p><p>Ask staff to show your personal linking QR on the till.</p>
+<p><a class="app-button qr-action" href="https://www.salonmax.co.uk/salon/scan-qr">New customer · scan salon QR</a></p><p>Scan the salon QR at reception.</p>
+<p>Finish connecting within 30 minutes. Your registration is held securely until you choose a salon.</p>
+{% else %}
+<h2>Create your account</h2><p>Next, scan a QR to connect to your salon or link your existing minutes.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">{% include 'customer_registration_fields.html' %}<button>Create account</button></form>
+{% endif %}
+</main></body></html>

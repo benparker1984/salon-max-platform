@@ -136,7 +136,7 @@ def test_signed_out_scan_resumes_after_registration_login(platform, handover):
     _, path = create(h)
     client = h['device']
     response = client.get(path)
-    assert response.status_code == 303 and response.location.endswith('/customer')
+    assert response.status_code == 303 and response.location.endswith('/customer/join')
     with client.session_transaction() as state:
         assert state['salon_pending_link'][0] == h['salon']['business']
         state.update(salon_account=h['account'],salon_proof=__import__('salon_web').digest('test-hash'))
@@ -260,3 +260,112 @@ def test_two_simultaneous_staff_approvals_cannot_allocate_one_salon_record_twice
             p.platform_execute('delete from web_customer_pairings where account_id=?',(second_id,))
             p.platform_execute('delete from web_customer_profiles where account_id=?',(second_id,))
             p.platform_execute('delete from web_accounts where account_id=?',(second_id,))
+
+
+def test_unlinked_home_has_direct_scanner_without_account_number_form(platform, handover):
+    h = handover
+    response = h['client'].get('/salon/' + h['salon']['business'] + '/')
+    assert response.status_code == 200
+    assert 'Link my existing account · Scan QR' in response.text
+    assert '/customer/scan-qr' in response.text
+    assert 'name="account_number"' not in response.text
+    assert h['client'].get('/salon/' + h['salon']['business'] + '/customer/scan-qr').status_code == 200
+    assert h['client'].get('/salon/' + h['salon']['business'] + '/customer/download-app-qr.svg').status_code == 403
+
+
+def test_scanned_link_survives_new_registration_without_salon_code(platform, handover):
+    h = handover
+    _, path = create(h)
+    client = h['device']
+    response = client.get(path)
+    assert response.status_code == 303 and response.location.endswith('/customer/join')
+    signup = client.get(response.location)
+    assert signup.status_code == 200
+    with client.session_transaction() as state:
+        csrf = state['salon_csrf']
+    response = client.post('/salon/' + h['salon']['business'] + '/customer/join', data=dict(
+        csrf=csrf, full_name='QRTEST DISPOSABLE', birthday='1990-02-03',
+        address_line='1 Test Street', town='Test Town', postcode='TE1 1ST', phone='07700900123',
+        email='qr-' + uuid.uuid4().hex + '@example.invalid', password='disposable-test-password'))
+    assert response.status_code == 303
+    response = client.get(response.location)
+    assert response.status_code == 303 and response.location.endswith(path)
+    assert client.get(response.location).status_code == 200
+    assert api(h, 'status', link_id=__import__('salon_web').digest(h['tokens'][-1])).json['state'] == 'awaiting_scan'
+
+
+def test_reception_has_two_qrs_and_download_is_owner_only(platform, handover):
+    h = handover
+    business = h['salon']['business']
+    response = h['salon']['owner'].get('/salon/' + business + '/customer-qr')
+    assert response.status_code == 200
+    assert '1. Download Salon Max' in response.text and '2. Connect to' in response.text
+    response = h['salon']['owner'].get('/salon/' + business + '/customer/download-app-qr.svg?download=1')
+    assert response.status_code == 200 and response.mimetype == 'image/svg+xml'
+    assert 'attachment' in response.headers['Content-Disposition']
+
+
+def register_before_salon(h, birthday='1990-02-03'):
+    client=h['device']
+    assert client.get('/salon/create-account').status_code==200
+    with client.session_transaction() as state:csrf=state['salon_csrf']
+    result=client.post('/salon/create-account',data=dict(csrf=csrf,full_name='QRTEST DISPOSABLE',birthday=birthday,
+        address_line='1 Test Street',town='Test Town',postcode='TE1 1ST',phone='07700900123',
+        email='pre-salon-'+uuid.uuid4().hex+'@example.invalid',password='disposable-test-password'))
+    assert result.status_code==303
+    page=client.get(result.location)
+    assert 'Link my existing account' in page.text and 'New customer' in page.text
+    with client.session_transaction() as state:
+        assert 'salon_account' not in state
+        draft=state['customer_registration_draft']
+    return client,csrf,draft
+
+
+def test_account_first_then_scan_assigns_only_scanned_salon_and_waits_for_staff(platform,handover):
+    h=handover;app,p=platform
+    identity,path=create(h)
+    client,csrf,draft=register_before_salon(h)
+    with app.app_context():
+        stored=p.platform_query_one('select * from customer_registration_drafts where draft_id=?',(draft,))
+        assert stored['password_hash']!='disposable-test-password'
+        assert 'password' not in stored['details_json']
+    response=client.get(path)
+    assert response.status_code==200 and 'Link your existing salon account' in response.text
+    assert client.post(path,data=dict(csrf='wrong',confirm='yes')).status_code==400
+    assert client.post(path,data=dict(csrf=csrf,confirm='yes')).status_code==303
+    with client.session_transaction() as state:account=state['salon_account']
+    with app.app_context():
+        row=p.platform_query_one('select * from web_accounts where account_id=?',(account,))
+        assert row['tenant']==h['salon']['business'] and row['customer_id'].startswith('pending:')
+        assert p.platform_query_one('select * from customer_registration_drafts where draft_id=?',(draft,)) is None
+    assert api(h,'status',link_id=identity).json['state']=='awaiting_staff'
+    assert api(h,'approve',link_id=identity,verified=True).status_code==200
+    assert '30 available' in client.get('/salon/'+h['salon']['business']+'/').text
+
+
+def test_account_first_wrong_birth_date_does_not_consume_registration_or_link(platform,handover):
+    h=handover
+    identity,path=create(h)
+    client,csrf,draft=register_before_salon(h,birthday='1990-02-04')
+    assert client.get(path).status_code==409
+    assert client.post(path,data=dict(csrf=csrf,confirm='yes')).status_code==409
+    with client.session_transaction() as state:
+        assert 'salon_account' not in state and state['customer_registration_draft']==draft
+    assert api(h,'status',link_id=identity).json['state']=='awaiting_scan'
+
+
+def test_account_first_reception_qr_finishes_in_one_salon_and_expired_draft_denied(platform,handover):
+    h=handover;app,p=platform
+    client,csrf,draft=register_before_salon(h)
+    tenant=h['salon']['business']
+    response=client.get('/salon/'+tenant+'/customer-entry')
+    assert response.status_code==303 and response.location.endswith('/customer/finish-registration')
+    assert client.post(response.location,data=dict(csrf=csrf)).status_code==303
+    with client.session_transaction() as state:account=state['salon_account']
+    with app.app_context():
+        assert p.platform_query_one('select tenant from web_accounts where account_id=?',(account,))['tenant']==tenant
+    client.post('/salon/'+tenant+'/logout',data=dict(csrf=csrf))
+    client,csrf,draft=register_before_salon(h)
+    with app.app_context():p.platform_execute("update customer_registration_drafts set expires_at='2000-01-01' where draft_id=?",(draft,))
+    assert client.post('/salon/'+tenant+'/customer/finish-registration',data=dict(csrf=csrf)).status_code==303
+    with client.session_transaction() as state:assert 'salon_account' not in state

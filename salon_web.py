@@ -50,6 +50,9 @@ def customer_entry_url(tenant):
 @bp.get('/salon/<tenant>/customer-entry')
 def customer_entry(tenant):
     tenant_record(tenant)
+    from customer_onboarding import current_draft
+    if current_draft():
+        return redirect(url_for('customer_onboarding.finish', tenant=tenant), code=303)
     return redirect(url_for('salon.customer_login', tenant=tenant), code=303)
 
 
@@ -79,9 +82,38 @@ def customer_qr_image(tenant):
     return response
 
 
+@bp.get('/salon/<tenant>/customer/download-app-qr.svg')
+def download_qr_image(tenant):
+    import io
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
+    tenant_record(tenant)
+    member(tenant, {'owner'})
+    output = io.BytesIO()
+    qrcode.make('https://apps.apple.com/gb/app/salon-max/id6849890199',
+                image_factory=SvgPathImage, border=4).save(output)
+    response = make_response(output.getvalue())
+    response.headers.update({'Content-Type':'image/svg+xml', 'Cache-Control':'no-store, private',
+                             'X-Content-Type-Options':'nosniff'})
+    if request.args.get('download') == '1':
+        response.headers['Content-Disposition'] = 'attachment; filename="salonmax-download-app-qr.svg"'
+    return response
+
+
+@bp.get('/salon/<tenant>/customer/scan-qr')
+def scan_customer_qr(tenant):
+    salon = tenant_record(tenant)
+    member(tenant, {'customer'})
+    return page(salon=salon, mode='scan-customer-qr')
+
+
 def init_schema():
     db = p.get_platform_db()
     db.executescript("""
+        create table if not exists customer_registration_drafts (
+            draft_id text primary key, details_json text not null,
+            password_hash text not null, expires_at text not null
+        );
         create table if not exists web_accounts (
             account_id text primary key,
             tenant text not null,

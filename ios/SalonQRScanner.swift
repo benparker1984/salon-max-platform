@@ -26,7 +26,7 @@ struct SalonQRScanner: View {
                         dismiss()
                         return true
                     }, onFailure: {
-                        message = "The camera is unavailable. Close this screen and enter the code supplied by your salon."
+                        message = "The camera is unavailable. Close this screen and try again, or ask staff for help."
                         permitted = false
                     })
                     .accessibilityLabel("Salon QR code camera")
@@ -43,11 +43,11 @@ struct SalonQRScanner: View {
                     }
                     Spacer()
                 }
-                Text("You can also close this screen and enter your salon code manually.")
+                Text("Reception QR codes connect your salon. Personal linking QR codes are shown privately by staff.")
                     .font(.footnote).multilineTextAlignment(.center).padding()
             }
             .padding(.top)
-            .navigationTitle("Scan salon QR code")
+            .navigationTitle("Scan QR code")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .task { await checkPermission() }

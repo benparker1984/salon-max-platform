@@ -77,3 +77,5 @@ address { font-style: normal; }
 .artwork-only { background:transparent; }
 @media(max-width:42rem) { .app-main { margin:0; border-radius:0; min-height:100dvh; padding:1rem; } .brand-heading { padding:1.25rem; gap:.8rem; } .brand-logo { width:64px; } }
 @media(prefers-reduced-motion:no-preference) { .app-main .app-button:hover,.app-main button:hover { filter:brightness(.94); } }
+
+.qr-action { display:flex; width:100%; background:var(--app-accent,#6ee7f7); color:var(--app-button-text,#101c2c); border-radius:.75rem; text-align:center; }

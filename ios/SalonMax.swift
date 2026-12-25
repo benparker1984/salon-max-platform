@@ -8,8 +8,8 @@ struct SalonMaxApp: App {
 
 struct PortalView: View {
     @AppStorage("salonCode") private var salonCode = ""
-    @State private var selection = ""
     @State private var setupError = ""
+    @State private var creatingAccount = false
     @State private var bindingSalon = false
     @State private var showScanner = false
     @State private var pendingLinkURL: URL?
@@ -24,24 +24,29 @@ struct PortalView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                if salonCode.isEmpty {
+                if salonCode.isEmpty && !creatingAccount {
                     Form {
-                        Section("Your salon") {
-                            Text("Tap Scan salon QR code to use your camera, or enter the code your salon gave you. Only your salon will appear here.")
+                        Section("Welcome to Salon Max") {
+                            Text("Create an account, then scan a QR to connect to your salon or link your existing minutes.")
+                            Button { creatingAccount = true } label: {
+                                Label("Create account", systemImage: "person.badge.plus")
+                            }
                             Button { showScanner = true } label: {
-                                Label("Scan salon QR code", systemImage: "qrcode.viewfinder")
+                                Label("Link my existing account", systemImage: "person.crop.circle.badge.checkmark")
                             }.disabled(bindingSalon)
-                            TextField("Salon code", text: $selection)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            Button(bindingSalon ? "Checking salon…" : "Open my salon") {
-                                Task { await bindSalon(selection.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                            }.disabled(!validSelection || bindingSalon)
+                            Text("Already have minutes at your salon? Ask staff to show your personal linking QR, then scan it here. The QR finds your salon automatically.")
+                            Button { showScanner = true } label: {
+                                Label("New customer · scan salon QR", systemImage: "qrcode.viewfinder")
+                            }.disabled(bindingSalon)
+                            Text("Scan the salon QR displayed at reception to create an account or sign in.")
+                            if bindingSalon { ProgressView("Opening your salon…") }
                             if !setupError.isEmpty { Text(setupError).foregroundStyle(.red) }
                         }
                     }
                 } else {
                 PortalWebView(url: portalURL, refresh: refresh, back: back,
-                              loading: $loading, failed: $failed, canGoBack: $canGoBack)
+                              loading: $loading, failed: $failed, canGoBack: $canGoBack,
+                              scanQR: { showScanner = true })
                     .id(salonCode)
                 if failed {
                     VStack(spacing: 16) {
@@ -72,7 +77,7 @@ struct PortalView: View {
                         .disabled(!canGoBack || loading)
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    if !salonCode.isEmpty {
+                    if !salonCode.isEmpty || creatingAccount {
                         Button { showScanner = true } label: { Label("Scan salon or linking QR", systemImage: "qrcode.viewfinder") }
                             .disabled(bindingSalon)
                     }
@@ -97,13 +102,9 @@ struct PortalView: View {
         }
     }
 
-    private var validSelection: Bool {
-        SalonScope.validCode(selection.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
     private func openSalonQR(_ url: URL) {
         guard let code = SalonScope.entryCode(url) ?? SalonScope.linkCode(url) else { return }
         if !salonCode.isEmpty && salonCode != code { linkMessage = true; return }
-        selection = code
         Task {
             await bindSalon(code)
             if salonCode == code, SalonScope.linkCode(url) != nil { pendingLinkURL = url }
@@ -123,7 +124,7 @@ struct PortalView: View {
             let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any]
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   response.url == url, manifest?["id"] as? String == "/salon/\(code)/" else {
-                setupError = "Salon not found. Check the code with your salon."; return
+                setupError = "Salon unavailable. Ask staff to check this QR code."; return
             }
             salonCode = code; setupError = ""
         } catch { setupError = "Unable to check your salon. Check your connection and try again." }
@@ -131,7 +132,7 @@ struct PortalView: View {
     private var portalURL: URL {
         if let link = pendingLinkURL, SalonScope.linkCode(link) == salonCode { return link }
         let root = URL(string: "https://www.salonmax.co.uk/salon/")!
-        return salonCode.isEmpty ? root : root.appendingPathComponent(salonCode).appendingPathComponent("customer")
+        return salonCode.isEmpty ? root.appendingPathComponent("create-account") : root.appendingPathComponent(salonCode).appendingPathComponent("customer")
     }
 }
 
@@ -142,6 +143,7 @@ struct PortalWebView: UIViewRepresentable {
     @Binding var loading: Bool
     @Binding var failed: Bool
     @Binding var canGoBack: Bool
+    let scanQR: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> WKWebView {
@@ -201,8 +203,14 @@ struct PortalWebView: UIViewRepresentable {
                   target.password == nil, target.port == nil || target.port == 443 else {
                 decisionHandler(.cancel); return
             }
-            let tenant = parent.url.path.split(separator: "/").dropFirst().first.map(String.init) ?? ""
-            if SalonScope.allows(target, tenant: tenant) {
+            let tenant = parent.url.path == "/salon/create-account" ? "" : (parent.url.path.split(separator: "/").dropFirst().first.map(String.init) ?? "")
+            if SalonScope.scannerAction(target, tenant: tenant), action.navigationType == .linkActivated,
+               action.targetFrame?.isMainFrame == true {
+                decisionHandler(.cancel)
+                parent.scanQR()
+                return
+            }
+            if (tenant.isEmpty && SalonScope.registrationPage(target)) || SalonScope.allows(target, tenant: tenant) {
                 decisionHandler(.allow)
             } else if (target.host == "checkout.stripe.com" || (target.host == "ico.org.uk" && action.navigationType == .linkActivated)), action.targetFrame?.isMainFrame != false {
                 decisionHandler(.cancel)

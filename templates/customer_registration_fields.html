@@ -1,0 +1,12 @@
+<label>Full name<input name="full_name" autocomplete="name" maxlength="150" value="{{ details.full_name }}" required></label>
+<label>Date of birth<input name="birthday" type="date" autocomplete="bday" value="{{ details.birthday }}" required></label>
+<p>If you already have a salon account, your date of birth must match its saved record. Staff handle corrections.</p>
+<label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ details.email }}" required></label>
+<label>Password (at least 12 characters)<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+
+{% if contact_optional %}<details><summary>Add contact details (optional)</summary>{% endif %}
+<label>Street address<input name="address_line" autocomplete="street-address" maxlength="150" value="{{ details.address_line }}" {% if not contact_optional %}required{% endif %}></label>
+<label>Town or city<input name="town" autocomplete="address-level2" maxlength="150" value="{{ details.town }}" {% if not contact_optional %}required{% endif %}></label>
+<label>Postcode<input name="postcode" autocomplete="postal-code" maxlength="150" value="{{ details.postcode }}" {% if not contact_optional %}required{% endif %}></label>
+<label>Phone number<input name="phone" type="tel" autocomplete="tel" maxlength="150" value="{{ details.phone }}" {% if not contact_optional %}required{% endif %}></label>
+{% if contact_optional %}</details>{% endif %}

@@ -174,8 +174,25 @@ def claim(tenant, token):
     if not re.fullmatch('[A-Za-z0-9_-]{43}', token):
         abort(404)
     if not session.get('salon_account'):
-        session['salon_pending_link'] = [tenant, token]
-        return redirect(url_for('salon.customer_login', tenant=tenant), code=303)
+        from customer_onboarding import current_draft, complete
+        draft = current_draft()
+        row = read_link(p.get_platform_db(), tenant, web.digest(token), lock=True)
+        if draft:
+            details = json.loads(draft['details_json'])
+            saved = customer(p.get_platform_db(), tenant, row['customer_id'])
+            if not details['birthday'] or details['birthday'] != saved['birthday']:
+                abort(409, 'Your date of birth does not match. Ask staff to check the salon record. No account has been linked.')
+            if row['claimed_account'] or row['approved_at']:
+                abort(410, 'This QR has already been used. Ask staff for a new code.')
+            if request.method == 'GET':
+                return web.page(salon=salon, mode='claim-customer-link', link_login=details['email'])
+            web.verify_csrf()
+            if request.form.get('confirm') != 'yes':
+                abort(400)
+            complete(tenant)
+        else:
+            session['salon_pending_link'] = [tenant, token]
+            return redirect(url_for('salon.customer_join', tenant=tenant), code=303)
     account = web.member(tenant, {'customer'})
     web.throttle(tenant, 'account-link-check:' + web.digest(token))
     db = p.get_platform_db()

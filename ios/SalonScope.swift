@@ -16,6 +16,15 @@ enum SalonScope {
               String(parts[5]).range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil else { return nil }
         return String(parts[2])
     }
+    static func scannerAction(_ url: URL, tenant: String) -> Bool {
+        trusted(url) && (tenant.isEmpty || validCode(tenant)) && url.query == nil && url.fragment == nil &&
+            url.absoluteString == (tenant.isEmpty ? "https://www.salonmax.co.uk/salon/scan-qr" : "https://www.salonmax.co.uk/salon/" + tenant + "/customer/scan-qr")
+    }
+
+    static func registrationPage(_ url: URL) -> Bool {
+        trusted(url) && url.query == nil && url.fragment == nil && url.path == "/salon/create-account"
+    }
+
     static func scannedCode(_ value: String) -> String? {
         guard value.count <= 2048, let url = URL(string: value) else { return nil }
         return entryCode(url)

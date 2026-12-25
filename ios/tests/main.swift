@@ -38,3 +38,15 @@ assert(!SalonScope.allows(url("https://evil.test/salon/business_a/customer"), te
 assert(!SalonScope.allows(url("https://user@www.salonmax.co.uk/salon/business_a/customer"), tenant: "business_a"))
 assert(!SalonScope.allows(url(root + "/salon/business_a/customer"), tenant: ""))
 print("Salon scope: QR parsing, tenant navigation and traversal checks passed")
+
+assert(SalonScope.scannerAction(url(root + "/salon/business_a/customer/scan-qr"), tenant: "business_a"))
+for address in [root + "/salon/business_b/customer/scan-qr", root + "/salon/business_a/customer/scan-qr?next=other",
+                root + "/salon/business_a/customer/scan-qr#other", "https://evil.test/salon/business_a/customer/scan-qr"] {
+    assert(!SalonScope.scannerAction(url(address), tenant: "business_a"))
+}
+
+assert(SalonScope.registrationPage(url(root + "/salon/create-account")))
+assert(SalonScope.scannerAction(url(root + "/salon/scan-qr"), tenant: ""))
+assert(!SalonScope.registrationPage(url(root + "/salon/business_a/customer")))
+assert(!SalonScope.registrationPage(url(root + "/salon/create-account?redirect=other")))
+assert(!SalonScope.scannerAction(url(root + "/salon/scan-qr"), tenant: "business_a"))

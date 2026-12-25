@@ -30,12 +30,21 @@
 </div>
 {% endif %}
 {% if mode == 'customer-qr' %}
-<h2>Customer app QR code</h2>
-<p>Customers scan this code to open {{ salon.business_name }} in Salon Max. They must sign in or create an account for this business. The code grants no access to customer records or minutes.</p>
-<img src="{{ url_for('salon.customer_qr_image',tenant=tenant) }}" alt="Customer app QR code for {{ salon.business_name }}" width="300" height="300" style="background:white;max-width:100%">
-<p><a href="{{ url_for('salon.customer_qr_image',tenant=tenant,download=1) }}">Download QR code</a></p>
-<label>Customer link<input readonly value="{{ entry_url }}"></label>
-<p>Salon code: <strong>{{ tenant }}</strong>. Print the downloaded image with your salon name. This link always opens this business; there is no salon directory.</p>
+<h2>Your reception QR codes</h2>
+<p>Display these two codes at your main desk.</p>
+<h3>1. Download Salon Max</h3>
+<img src="{{ url_for('salon.download_qr_image',tenant=tenant) }}" alt="Download Salon Max for iPhone" width="260" height="260" style="background:white;max-width:100%">
+<p><a href="{{ url_for('salon.download_qr_image',tenant=tenant,download=1) }}">Download app QR image</a></p>
+<h3>2. Connect to {{ salon.business_name }}</h3>
+<p><a href="{{ entry_url }}">Open this salon link</a></p>
+<img src="{{ url_for('salon.customer_qr_image',tenant=tenant) }}" alt="Connect to {{ salon.business_name }}" width="260" height="260" style="background:white;max-width:100%">
+<p><a href="{{ url_for('salon.customer_qr_image',tenant=tenant,download=1) }}">Download salon QR image</a></p>
+<p>New customers scan the salon QR in the app. Existing customers choose Link my existing account and scan their personal QR shown by staff on the till.</p>
+<p>The public reception codes never grant access to an existing customer's account or minutes. Personal linking codes stay private and expire after 10 minutes.</p>
+{% elif mode == 'scan-customer-qr' %}
+<h2>Scan your personal QR</h2><p>Open Salon Max on your phone and tap the QR scanner. Ask staff to show the linking QR for your existing account.</p>
+<p>If you are already using the app and the camera did not open, update Salon Max in TestFlight or the App Store, then try Link my existing account again.</p>
+<p><a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Back to my account</a></p>
 {% elif mode == 'choose' %}
 <form method="get"><label>Salon code<input name="code" required maxlength="100"></label><button>Open salon</button></form>
 {% elif mode == 'course-owner-required' %}
@@ -162,15 +171,7 @@
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<label>Full name<input name="full_name" autocomplete="name" maxlength="150" value="{{ details.full_name }}" required></label>
-<label>Date of birth<input name="birthday" type="date" autocomplete="bday" value="{{ details.birthday }}" required></label>
-<p>Your date of birth must match the salon's saved record before your account can be linked. Staff must handle any corrections.</p>
-<label>Street address<input name="address_line" autocomplete="street-address" maxlength="150" value="{{ details.address_line }}" required></label>
-<label>Town or city<input name="town" autocomplete="address-level2" maxlength="150" value="{{ details.town }}" required></label>
-<label>Postcode<input name="postcode" autocomplete="postal-code" maxlength="150" value="{{ details.postcode }}" required></label>
-<label>Phone number<input name="phone" type="tel" autocomplete="tel" maxlength="150" value="{{ details.phone }}" required></label>
-<label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ details.email }}" required></label>
-<label>Password (at least 12 characters)<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+{% include 'customer_registration_fields.html' %}
 <button>Create account</button>
 </form>
 <p><a href="{{ url_for('salon.customer_login', tenant=tenant) }}">Back to sign in</a></p>
@@ -199,21 +200,20 @@
 <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="confirm" value="yes">Ask staff to link my account</button></form>
 <p><a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Cancel and return to my account</a></p>
 {% elif mode == 'customer-unlinked' %}
-<h2>Your salon account</h2>
-{% if not details.birthday %}<p><a href="{{ url_for('salon.complete_customer_registration',tenant=tenant) }}">Complete your registration date of birth before linking</a></p>{% else %}<p>Registered date of birth: {{ details.birthday }}. Staff must handle corrections.</p>{% endif %}
-<p>At the till, ask staff to find your existing salon account and show its private linking QR. Use the QR scanner in the app toolbar, then ask staff to confirm the match. Your existing minutes stay on the same salon account.</p>
-{% include 'customer_details.html' %}
-<p>Your registered name, email and date of birth are read-only. Ask salon staff to make corrections through the back office. Courses are personal and cannot be shared.</p>
+<h2>Link your existing account</h2>
 {% if requested %}
-<p>Your request is with the salon. Once they confirm the match, your existing minutes and history will appear here.</p>
+<p role="status">Your salon is checking the match. Your existing minutes and history will appear after staff confirm.</p>
+<p><a class="app-button qr-action" href="{{ url_for('salon.dashboard',tenant=tenant) }}">Check my account</a></p>
 {% else %}
-<p>Already a customer? Ask the salon to link your existing minutes and visit history.</p>
-<form method="post" action="{{ url_for('salon.request_customer_link', tenant=tenant) }}">
-<input type="hidden" name="csrf" value="{{ csrf }}">
-<label>Salon account number<input name="account_number" maxlength="80" required></label>
-<button>Link my old salon account</button>
-</form>
+<p>Already have a course or minutes at {{ salon.business_name }}? Scan the personal QR that staff show on the till.</p>
+<p><a class="app-button qr-action" href="{{ url_for('salon.scan_customer_qr',tenant=tenant) }}">Link my existing account · Scan QR</a></p>
+<p>No account number or salon code to type. Staff check the match to keep your minutes secure.</p>
+<details><summary>New to this salon?</summary><p>Ask reception to activate your new salon account. You do not need to link an old account.</p></details>
 {% endif %}
+<details><summary>My registration details</summary>
+{% if not details.birthday %}<p><a href="{{ url_for('salon.complete_customer_registration',tenant=tenant) }}">Add my date of birth</a></p>{% endif %}
+{% include 'customer_details.html' %}
+<p>Staff handle corrections to your name, email or date of birth. Courses cannot be shared.</p></details>
 <p><a href="{{ url_for('salon.delete_customer_account',tenant=tenant) }}">Delete online account</a></p>
 <form method="post" action="{{ url_for('salon.logout', tenant=tenant) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button>

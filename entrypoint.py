@@ -28,6 +28,7 @@ import remote_maintenance
 import customer_branding
 import marketing_insights
 import customer_cards
+import customer_onboarding
 import customer_linking
 import stripe_connect
 from commercial import bp as commercial_bp
@@ -50,6 +51,7 @@ app.register_blueprint(remote_maintenance.bp)
 app.register_blueprint(customer_branding.bp)
 app.register_blueprint(marketing_insights.bp)
 app.register_blueprint(customer_cards.bp)
+app.register_blueprint(customer_onboarding.bp)
 app.register_blueprint(customer_linking.bp)
 app.register_blueprint(stripe_connect.bp)
 cloud_office.install_helpers()
