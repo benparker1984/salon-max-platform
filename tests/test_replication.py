@@ -235,8 +235,9 @@ def test_lost_authorisation_reply_retries_same_intent_before_recording_session(t
         till.record_tanning_sale(**args)
     assert till.fetch_one('select count(*) from transactions')[0]==0
     assert till.get_customer(1)['package_minutes']==20
-    with pytest.raises(ValueError,match='authorisation is pending'):
-        till.apply_customer_state(snapshot(15),0)
+    synced=till.apply_customer_state(snapshot(15),0)
+    assert synced['held_customer_ids']==['shared-customer']
+    assert till.get_customer(1)['package_minutes']==20
     result=till.record_tanning_sale(**args)
     assert result['account_minutes_used']==5
     assert operations[0]==operations[1]
@@ -345,3 +346,23 @@ def test_live_backoffice_patch_preserves_template_and_account_identity():
     label=installer.patch_account_labels('{{ customer.customer_number }}')
     assert 'customer.account_number or customer.customer_number' in label
     assert 'Pending sync' in label
+
+
+@pytest.mark.parametrize('state',['pending','authorised','cancelling'])
+def test_uncertain_redemption_holds_only_its_customer_and_other_topups_auto_sync(till,state):
+    till.ensure_shared_customer_identity()
+    till.execute("update customers set cloud_public_id='shared-customer' where id=1")
+    redemptions=importlib.import_module('pi.till-source.native_till_app.redemptions')
+    with till.connection() as db:
+        redemptions.install(db)
+        db.execute('insert into local_redemptions values(?,?,?,?,?)',('intent','request','shared-customer',6,state))
+    payload=snapshot(14)
+    other=dict(payload['customers'][0],customer_public_id='other-customer',customer_number='1004',account_number='1004',minutes_available=120)
+    payload['customers'].append(other)
+    result=till.apply_customer_state(payload,0)
+    assert result['held_customer_ids']==['shared-customer']
+    assert till.get_customer(1)['package_minutes']==20
+    assert till.fetch_one("select package_minutes from customers where cloud_public_id='other-customer'")[0]==120
+    assert till.fetch_one('select state from local_redemptions')[0]==state
+    assert till.fetch_one('select count(*) from local_sync_outbox')[0]==0
+    assert till.apply_customer_state(payload,0)['imported_count']==0

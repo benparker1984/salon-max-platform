@@ -527,15 +527,21 @@ class TillRepository:
                 raise ValueError("Sales are waiting to sync; keeping local balances.")
             if db.execute("select coalesce(max(id),0) from local_sync_outbox").fetchone()[0] != generation:
                 raise ValueError("A sale changed during sync; retrying the snapshot.")
+            held_customers=set()
             if db.execute("select 1 from sqlite_master where name='local_redemptions'").fetchone():
-                if db.execute("select 1 from local_redemptions where state in ('pending','authorised','cancelling') limit 1").fetchone():
-                    raise ValueError("A session authorisation is pending; keeping the local balance until it is resolved.")
+                held_customers={row[0] for row in db.execute(
+                    "select customer_public_id from local_redemptions where state in ('pending','authorised','cancelling')")}
+
             columns = {r["name"] for r in db.execute("pragma table_info(customers)")}
             if "cloud_public_id" not in columns:
                 db.execute("alter table customers add column cloud_public_id text")
                 db.execute("create unique index if not exists customer_cloud_identity on customers(cloud_public_id)")
             for item in payload["customers"]:
                 public_id, number = item["customer_public_id"], item["customer_number"]
+                if public_id in held_customers:
+                    # Keep the affected balance untouched until its uncertain reservation
+                    # is resolved, without preventing other customers or settings syncing.
+                    continue
                 rows = db.execute("select * from customers where cloud_public_id=? or customer_number=?",
                                   (public_id, number)).fetchall()
                 if len(rows) > 1 or (rows and rows[0]["cloud_public_id"] not in (None, "", public_id)):
@@ -571,7 +577,7 @@ class TillRepository:
                                ",is_active=? where id=?",
                                (*[item[f] for f in fields],int(item["status"] == "active"),cid))
                 touched.append(cid)
-        return {"imported_count":len(touched), "customer_ids":touched}
+        return {"imported_count":len(touched), "customer_ids":touched, "held_customer_ids":sorted(held_customers)}
 
     def apply_cloud_customer_directory(self, payload: dict) -> dict:
         if not isinstance(payload, dict):

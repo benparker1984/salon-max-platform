@@ -5756,6 +5756,9 @@ class NativeTillWindow(QMainWindow):
                 self.refresh_gpio_test_access()
                 self.open_till_page.refresh_pair_device_access()
                 self.statusBar().showMessage("Shared data synced at " + datetime.now().strftime("%H:%M:%S"))
+                if imported.get('held_customer_ids'):
+                    count=len(imported['held_customer_ids'])
+                    self.statusBar().showMessage(f"Auto-sync working. {count} customer balance(s) protected by a pending session authorisation; review pending authorisations.")
                 if self.repo.table_exists("local_profile_outbox") and self.repo.fetch_one("select count(*) from local_profile_outbox")[0]:
                     self.statusBar().showMessage("Customer detail edits are waiting to sync — check the connection or resolve the sync warning.")
         except Exception:
