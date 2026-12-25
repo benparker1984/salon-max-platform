@@ -37,9 +37,7 @@ def call(repo, body):
 
 
 def show_dialog(parent, repo, staff_session, customer_id, background):
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QPixmap
-    from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout
+    from .app import Qt, QPixmap, QCheckBox, QDialog, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout
     context = scan_context(repo, staff_session)
     customer = repo.get_customer(customer_id)
     if not customer or not customer['is_active'] or not customer['cloud_public_id'] or str(customer['cloud_public_id']).startswith('pending_'):

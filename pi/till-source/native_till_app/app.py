@@ -26,6 +26,7 @@ try:
     from PySide6.QtGui import QColor, QPainter, QPixmap
     from PySide6.QtWidgets import (
         QApplication,
+        QCheckBox,
         QButtonGroup,
         QComboBox,
         QDialog,
@@ -58,6 +59,7 @@ except ImportError:
     from PyQt6.QtGui import QColor, QPainter, QPixmap
     from PyQt6.QtWidgets import (
         QApplication,
+        QCheckBox,
         QButtonGroup,
         QComboBox,
         QDialog,
