@@ -28,9 +28,13 @@ jobs:
           persist-credentials: false
       - name: Install project generator
         run: |
-          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          curl --fail --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  '"$RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-tool"
+          TOOL=$(find "$RUNNER_TEMP/xcodegen-tool" -type f -name xcodegen -print -quit)
+          chmod +x "$TOOL"
+          dirname "$TOOL" >> "$GITHUB_PATH"
           xcodebuild -version
-          xcodegen --version
       - name: Generate Xcode project
         working-directory: ios
         run: xcodegen generate
