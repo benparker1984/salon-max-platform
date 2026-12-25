@@ -310,7 +310,6 @@ def register_before_salon(h, birthday='1990-02-03'):
     assert client.get('/salon/create-account').status_code==200
     with client.session_transaction() as state:csrf=state['salon_csrf']
     result=client.post('/salon/create-account',data=dict(csrf=csrf,full_name='QRTEST DISPOSABLE',birthday=birthday,
-        address_line='1 Test Street',town='Test Town',postcode='TE1 1ST',phone='07700900123',
         email='pre-salon-'+uuid.uuid4().hex+'@example.invalid',password='disposable-test-password'))
     assert result.status_code==303
     page=client.get(result.location)
