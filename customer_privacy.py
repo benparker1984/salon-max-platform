@@ -88,6 +88,8 @@ def filter_incoming(db,tenant,payload):
 
 
 def remove_online_data(db,tenant,customer_id):
+    if db.execute("select * from pragma_table_info('staff_customer_links')").fetchone():
+        db.execute('delete from staff_customer_links where tenant=? and customer_id=?', (tenant, customer_id))
     if db.execute("select * from pragma_table_info('backoffice_relay_jobs')").fetchone():
         db.execute('delete from backoffice_relay_jobs where tenant=?',(tenant,))
     if db.execute("select * from pragma_table_info('cloud_office_operations')").fetchone():

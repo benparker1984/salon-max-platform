@@ -354,11 +354,11 @@ def manage(salon, roles, endpoint, team_account=None):
                 accounts=[account for account in accounts if account["role"] in roles])
 
 
-def link_customer_record(tenant):
-    if request.form.get("verified") != "yes":
+def link_customer_record(tenant, *, account_id=None, customer_id=None, verified=False):
+    if not verified and request.form.get("verified") != "yes":
         abort(400, "Verify the customer's identity and email before linking.")
-    account_id = request.form.get("account_id", "")
-    customer_id = request.form.get("customer_id", "")
+    account_id = account_id or request.form.get("account_id", "")
+    customer_id = customer_id or request.form.get("customer_id", "")
     db = p.get_platform_db()
     linked = db.execute("""
         update web_customer_profiles set linked_at=?
@@ -423,6 +423,7 @@ def link_customer_record(tenant):
         save_profile(db, tenant, customer_id, changes)
     db.commit()
     flash("Customer account linked. Their existing minutes are now visible online.", "customer-link")
+    return True
 
 
 @bp.route("/salon/<tenant>/customer/join", methods=["GET", "POST"])
@@ -763,9 +764,9 @@ def edit_customer_details(tenant):
         abort(403)
     db = p.get_platform_db()
     try:
-        if any(field in request.form for field in ("first_name", "last_name", "email", "login", "full_name", "login_email")):
-            raise ProfileError("Your registered name and email cannot be changed in the app. Contact your salon for a correction. Courses are personal and cannot be shared.")
-        changes = {field: request.form[field] for field in ("birthday", "phone", "postal_address")
+        if any(field in request.form for field in ("first_name", "last_name", "email", "login", "full_name", "login_email", "birthday")):
+            raise ProfileError("Your registered name, email and date of birth cannot be changed in the app. Contact your salon for a correction. Courses are personal and cannot be shared.")
+        changes = {field: request.form[field] for field in ("phone", "postal_address")
                    if field in request.form}
         save_profile(db, tenant, account["customer_id"], changes,
                      expected=request.form.get("profile_version", ""))
@@ -840,6 +841,10 @@ def dashboard(tenant, section):
     if not (session.get("salon_account") or session.get("salon_team_sessions", {}).get(tenant)):
         return redirect(url_for("salon.customer_login", tenant=tenant))
     account = member(tenant, {"customer"} if section else ROLES)
+    if account["role"] == "customer":
+        pending = session.pop("salon_pending_link", None)
+        if isinstance(pending, list) and len(pending) == 2 and pending[0] == tenant:
+            return redirect(url_for("customer_linking.claim", tenant=tenant, token=pending[1]), code=303)
     if account["role"] in TEAM:
         from backoffice import office_url
         address = office_url(tenant)

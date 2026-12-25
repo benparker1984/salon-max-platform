@@ -65,7 +65,7 @@
 <p>Minimal deletion references are kept for as long as an old till or recovery copy could be restored. The salon retains de-identified financial and minute records while they are needed for accounting and reconciliation, and must review that continuing need. They are not used to contact you or rebuild your profile.</p>
 <p>Managed backups expire after 90 days. Until expiry they are kept beyond normal use for recovery only. If the backup PC is off, physical cleanup resumes when it next runs. A restored copy must have the current deletion journal reapplied before use. Offline tills are cleared when they reconnect, with outstanding copies shown on your private deletion status page. We aim to handle deletion requests without undue delay and within one month.</p>
 <h3>Your choices and rights</h3>
-<p>You can view your details, update your phone, address and date of birth, change marketing preferences, and delete your account in the app. Ask your salon to correct your registered name or email address. You may also ask for access, a copy of your data, correction, restriction or erasure, and object to processing where applicable. Contact your salon or Salon Max support. You may complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>
+<p>You can view your details, update your phone and address, change marketing preferences, and delete your account in the app. Ask salon staff to correct your registered name, email or date of birth through the back office. You may also ask for access, a copy of your data, correction, restriction or erasure, and object to processing where applicable. Contact your salon or Salon Max support. You may complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>
 <p>The service uses essential session cookies to sign you in and keep forms secure. Private account pages are not saved for offline viewing. No advertising-tracking SDK is included in the Salon Max iPhone app. The app does not make automated decisions about your eligibility to tan; salon staff remain responsible for eligibility and safety checks.</p>
 <p><a href="{{ url_for('salon.customer_information',tenant=tenant,topic='support') if tenant else url_for('salon.app_support') }}">Privacy questions and support</a></p>
 {% elif topic == 'support' %}
@@ -172,10 +172,29 @@
 <button>Create account</button>
 </form>
 <p><a href="{{ url_for('salon.customer_login', tenant=tenant) }}">Back to sign in</a></p>
+{% elif mode == 'staff-customer-link' %}
+<h2>Link customer app</h2>
+<p>Salon account: <strong>{{ link_customer.first_name }} {{ link_customer.last_name }}</strong> · {{ link_customer.account_number or link_customer.customer_number }} · Date of birth: {{ link_customer.birthday or 'Not on file' }}</p>
+<p>Ask the customer to register and sign in to this salon in Salon Max. They then scan this private linking QR. Check their identity and the registered email shown below before confirming. Courses cannot be shared.</p>
+{% if link_qr %}<img src="data:image/png;base64,{{ link_qr.qr_png }}" width="320" height="320" alt="Private one-use account linking QR code"><p>This code expires in 10 minutes. Keep it on this screen; do not post or print it.</p>{% endif %}
+{% if link_status and link_status.state == 'linked' %}<p role="status">Account linked. The customer's existing minutes and history are now available in their app. No minutes were moved or added.</p>
+{% elif link_status %}
+{% if link_status.registration %}<h3>Customer requesting the link</h3><p>{{ link_status.registration.full_name }} · {{ link_status.registration.login }}</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link_id" value="{{ link_status.link_id }}"><input type="hidden" name="action" value="approve"><label><input class="checkbox" type="checkbox" name="verified" value="yes" required> I checked the customer's identity and registered email and confirm this is their own salon account.</label><button>Confirm account link</button></form>
+{% else %}<p role="status">Waiting for the customer to scan and confirm on their phone.</p>{% endif %}
+<p><a href="{{ url_for('customer_linking.staff_page',tenant=tenant,cid=link_customer.customer_public_id,link_id=link_status.link_id) }}">Check customer's scan</a></p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="link_id" value="{{ link_status.link_id }}"><button name="action" value="cancel">Cancel this code</button></form>
+{% endif %}
+{% if not link_status or link_status.state != 'linked' %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="action" value="create">{{ 'Replace linking QR' if link_status else 'Show linking QR' }}</button></form>{% endif %}
+{% elif mode == 'claim-customer-link' %}
+<h2>Link your existing salon account</h2><p>You are signed in as {{ link_login }}.</p><p>Only continue if salon staff are showing this code for your own existing account. Staff must confirm the match before you can see any minutes or history. Courses cannot be shared.</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button name="confirm" value="yes">Ask staff to link my account</button></form>
+<p><a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Cancel and return to my account</a></p>
 {% elif mode == 'customer-unlinked' %}
 <h2>Your salon account</h2>
+<p>At the till, ask staff to find your existing salon account and show its private linking QR. Use the QR scanner in the app toolbar, then ask staff to confirm the match. Your existing minutes stay on the same salon account.</p>
 {% include 'customer_details.html' %}
-<p>Your registered name and email addresses are read-only. Contact your salon if they need correcting. Courses are personal and cannot be shared.</p>
+<p>Your registered name, email and date of birth are read-only. Ask salon staff to make corrections through the back office. Courses are personal and cannot be shared.</p>
 {% if requested %}
 <p>Your request is with the salon. Once they confirm the match, your existing minutes and history will appear here.</p>
 {% else %}
@@ -260,12 +279,12 @@
 <div data-live-region="profile">
 {% include 'customer_details.html' %}
 {% for message in get_flashed_messages(category_filter=['profile']) %}<p role="status">{{ message }}</p>{% endfor %}
+<p>Your registered name, email and date of birth are read-only. Ask salon staff to make corrections through the back office. Courses are personal and cannot be shared.</p>
 <details>
 <summary>Edit customer details</summary>
 <form method="post" action="{{ url_for('salon.edit_customer_details', tenant=tenant) }}">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <input type="hidden" name="profile_version" value="{{ details.profile_synced_at }}">
-<label>Date of birth<input type="date" name="birthday" value="{{ details.birthday }}"></label>
 <label>Phone<input type="tel" name="phone" maxlength="50" value="{{ details.phone }}"></label>
 <label>Postal address<textarea name="postal_address" maxlength="500">{{ details.postal_address }}</textarea></label>
 <button>Save customer details</button>

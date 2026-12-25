@@ -8,7 +8,8 @@ struct SalonQRScanner: View {
     @State private var permitted = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
     @State private var message = "Point your camera at the QR code supplied by your salon."
     @State private var showSettings = false
-    let onScan: (String) -> Void
+    var tenant: String? = nil
+    let onScan: (URL) -> Void
 
     var body: some View {
         NavigationStack {
@@ -17,11 +18,11 @@ struct SalonQRScanner: View {
                     .accessibilityAddTraits(.updatesFrequently)
                 if permitted {
                     SalonCamera(active: scenePhase == .active, onCode: { value in
-                        guard let code = SalonScope.scannedCode(value) else {
-                            message = "That is not a salon setup QR code. Scan the code supplied by your salon, or close this screen to enter its salon code."
+                        guard let url = SalonScope.scannedURL(value, tenant: tenant) else {
+                            message = "Scan a salon setup or staff linking QR code from your own salon. Personal account cards and codes from another salon cannot link your account."
                             return false
                         }
-                        onScan(code)
+                        onScan(url)
                         dismiss()
                         return true
                     }, onFailure: {

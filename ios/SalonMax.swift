@@ -12,6 +12,7 @@ struct PortalView: View {
     @State private var setupError = ""
     @State private var bindingSalon = false
     @State private var showScanner = false
+    @State private var pendingLinkURL: URL?
     @State private var linkMessage = false
     @State private var loading = true
     @State private var failed = false
@@ -71,23 +72,22 @@ struct PortalView: View {
                         .disabled(!canGoBack || loading)
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    if !salonCode.isEmpty {
+                        Button { showScanner = true } label: { Label("Scan salon or linking QR", systemImage: "qrcode.viewfinder") }
+                            .disabled(bindingSalon)
+                    }
                     Button { refresh += 1 } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                         .disabled(loading)
                 }
             }
             .onOpenURL { url in
-                guard let code = SalonScope.entryCode(url) else { return }
-                Task { await bindSalon(code) }
+                openSalonQR(url)
             }
             .sheet(isPresented: $showScanner) {
-                SalonQRScanner { code in
-                    selection = code
-                    Task { await bindSalon(code) }
-                }
+                SalonQRScanner(tenant: salonCode.isEmpty ? nil : salonCode) { url in openSalonQR(url) }
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                guard let url = activity.webpageURL, let code = SalonScope.entryCode(url) else { return }
-                Task { await bindSalon(code) }
+                if let url = activity.webpageURL { openSalonQR(url) }
             }
             .alert("Your salon", isPresented: $linkMessage) {
                 Button("OK", role: .cancel) {}
@@ -99,6 +99,15 @@ struct PortalView: View {
 
     private var validSelection: Bool {
         SalonScope.validCode(selection.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    private func openSalonQR(_ url: URL) {
+        guard let code = SalonScope.entryCode(url) ?? SalonScope.linkCode(url) else { return }
+        if !salonCode.isEmpty && salonCode != code { linkMessage = true; return }
+        selection = code
+        Task {
+            await bindSalon(code)
+            if salonCode == code, SalonScope.linkCode(url) != nil { pendingLinkURL = url }
+        }
     }
     @MainActor private func bindSalon(_ code: String) async {
         guard SalonScope.validCode(code), !bindingSalon else { return }
@@ -120,6 +129,7 @@ struct PortalView: View {
         } catch { setupError = "Unable to check your salon. Check your connection and try again." }
     }
     private var portalURL: URL {
+        if let link = pendingLinkURL, SalonScope.linkCode(link) == salonCode { return link }
         let root = URL(string: "https://www.salonmax.co.uk/salon/")!
         return salonCode.isEmpty ? root : root.appendingPathComponent(salonCode).appendingPathComponent("customer")
     }

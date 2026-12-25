@@ -3476,6 +3476,10 @@ class CustomerSummaryPage(QWidget):
         edit_button.setProperty("variant", "secondary")
         edit_button.clicked.connect(self.edit_customer)
         actions.addWidget(edit_button, 3, 0, 1, 2)
+        app_link_button = QPushButton("Link customer app with QR")
+        app_link_button.setProperty("variant", "secondary")
+        app_link_button.clicked.connect(self.link_customer_app)
+        actions.addWidget(app_link_button, 4, 0, 1, 2)
         left_column.addWidget(actions_card)
         content.addLayout(left_column, 1)
 
@@ -3563,6 +3567,16 @@ class CustomerSummaryPage(QWidget):
             for column, value in enumerate(values):
                 self.table.setItem(row_index, column, QTableWidgetItem(str(value)))
         self.table.resizeColumnsToContents()
+
+    def link_customer_app(self):
+        from . import customer_linking
+        from .customer_scan import ScanError
+        if not self.customer_id:
+            return
+        try:
+            customer_linking.show_dialog(self, self.repo, self.session, self.customer_id, run_background_action)
+        except ScanError as error:
+            QMessageBox.information(self, "Customer app link", str(error))
 
     def edit_customer(self):
         if self.current_customer is None or self.customer_id is None:

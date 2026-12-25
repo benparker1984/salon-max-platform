@@ -2,6 +2,14 @@ import Foundation
 
 func url(_ value: String) -> URL { URL(string: value)! }
 let root = "https://www.salonmax.co.uk"
+let link = root + "/salon/business_a/customer/link-account/" + String(repeating: "a", count: 43)
+assert(SalonScope.scannedURL(link, tenant: "business_a") != nil)
+assert(SalonScope.scannedURL(link, tenant: nil) != nil)
+assert(SalonScope.scannedURL(link, tenant: "business_b") == nil)
+for value in [link + "?next=other", link + "#other", link + "/extra", link.replacingOccurrences(of: "link-account", with: "account-card"),
+              link.replacingOccurrences(of: "business_a", with: "business%5Fa"), link.replacingOccurrences(of: "https:", with: "http:")] {
+    assert(SalonScope.scannedURL(value, tenant: nil) == nil)
+}
 assert(SalonScope.scannedCode(root + "/salon/biz_ultra_violet_2/customer-entry") == "biz_ultra_violet_2")
 for value in ["biz_ultra_violet_2", "", "not a URL", "https://evil.test/salon/business_a/customer-entry",
               root + "/salon/business_a/customer/account-card", String(repeating: "x", count: 2049)] {

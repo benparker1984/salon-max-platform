@@ -28,6 +28,7 @@ import remote_maintenance
 import customer_branding
 import marketing_insights
 import customer_cards
+import customer_linking
 import stripe_connect
 from commercial import bp as commercial_bp
 
@@ -49,6 +50,7 @@ app.register_blueprint(remote_maintenance.bp)
 app.register_blueprint(customer_branding.bp)
 app.register_blueprint(marketing_insights.bp)
 app.register_blueprint(customer_cards.bp)
+app.register_blueprint(customer_linking.bp)
 app.register_blueprint(stripe_connect.bp)
 cloud_office.install_helpers()
 app.context_processor(updates.template_context)
@@ -82,6 +84,7 @@ def initialise():
             replication.init_schema()
             customer_privacy.init_schema()
             customer_cards.init_schema()
+            customer_linking.init_schema()
             stripe_connect.init_schema()
             backoffice_relay.init_schema()
             cloud_office.init_schema()
@@ -235,7 +238,7 @@ def healthz():
 def apple_app_site_association():
     response = jsonify({'applinks': {'details': [{
         'appIDs': ['5VD2FMV94M.uk.co.salonmax.portal'],
-        'components': [{'/': '/salon/*/customer-entry'}],
+        'components': [{'/': '/salon/*/customer-entry'}, {'/': '/salon/*/customer/link-account/*'}],
     }]}})
     response.headers['Cache-Control'] = 'public, max-age=3600'
     return response

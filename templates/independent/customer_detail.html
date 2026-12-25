@@ -16,7 +16,9 @@
 <a href="{{ invite_base }}{{ customer.customer_number | urlencode }}">Invite by email</a>
 {% elif online and online.status == 'No online account' and not customer.email %}
 <span class="muted">Add an email to invite</span>
-{% endif %}</p></div>
+{% endif %}</p>
+{% if invite_base and customer.is_active and customer.cloud_public_id %}<p><a href="{{ url_for('customer_linking.staff_page',tenant=salon_tenant,cid=customer.cloud_public_id) }}">Link customer app with QR code</a></p>{% endif %}
+</div>
     <div class="panel">
         <form method="post" action="{{ url_for('set_customer_archived', customer_id=customer.id) }}">
             <input type="hidden" name="edit_token" value="{{ edit_token }}">

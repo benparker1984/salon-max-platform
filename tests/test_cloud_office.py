@@ -52,8 +52,10 @@ def test_customer_creation_edit_and_minutes_work_offline_once(platform,tenant,of
         assert customer['customer_number']==customer['account_number']=='1001'
         assert p.platform_query_one('select minutes_available from cloud_customer_minute_summary where customer_public_id=?',(customer['customer_public_id'],))['minutes_available']==30
     detail=client.get(customer_url)
-    assert client.post(customer_url+'/details',data={**fields(detail),'first_name':'Changed','last_name':'Name'}).status_code==303
-    with app.app_context():assert p.platform_query_one('select first_name from cloud_customers where business_account_public_id=?',(business,))['first_name']=='Changed'
+    assert client.post(customer_url+'/details',data={**fields(detail),'first_name':'Changed','last_name':'Name','email':'corrected@example.test','birthday':'1990-02-03'}).status_code==303
+    with app.app_context():
+        corrected=p.platform_query_one('select first_name,email,birthday from cloud_customers where business_account_public_id=?',(business,))
+        assert dict(corrected)==dict(first_name='Changed',email='corrected@example.test',birthday='1990-02-03')
 
 
 def test_owner_only_maintenance_csrf_and_offline_restart_denial(platform,tenant,office):

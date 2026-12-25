@@ -104,14 +104,14 @@ def test_forged_customer_and_offer_ids_cannot_move_minutes_or_purchases(platform
             (b['business'],b['ids'][0]))['first_name'] == 'PRIVATE_1_123'
 
 
-@pytest.mark.parametrize('field', ['first_name', 'last_name', 'email', 'login', 'full_name', 'login_email'])
+@pytest.mark.parametrize('field', ['first_name', 'last_name', 'email', 'login', 'full_name', 'login_email', 'birthday'])
 def test_customer_identity_is_read_only_even_for_forged_requests(platform, salons, field):
     app, p = platform
     current = salons[0]
     client = current['customer']
     base = '/salon/' + current['business']
     def snapshot():
-        return dict(p.platform_query_one('select first_name,last_name,email,phone,profile_synced_at from cloud_customers where business_account_public_id=? and customer_public_id=?',
+        return dict(p.platform_query_one('select first_name,last_name,email,birthday,phone,profile_synced_at from cloud_customers where business_account_public_id=? and customer_public_id=?',
                     (current['business'], current['ids'][0])))
     with app.app_context():
         before = snapshot()
@@ -124,6 +124,7 @@ def test_customer_identity_is_read_only_even_for_forged_requests(platform, salon
     assert 'cannot be changed in the app' in page
     assert 'Courses are personal and cannot be shared.' in page
     assert 'name="first_name"' not in page and 'name="last_name"' not in page and 'name="email"' not in page
+    assert 'name="birthday"' not in page
     with app.app_context():
         assert snapshot() == before
         assert dict(p.platform_query_one("select login,password_hash,customer_id from web_accounts where tenant=? and role='customer' and customer_id=?",
@@ -175,7 +176,7 @@ def test_each_owner_gets_only_their_business_qr_and_no_customer_directory(platfo
     assert a['business'].encode() not in chooser.data and b['business'].encode() not in chooser.data
     association=app.test_client().get('/.well-known/apple-app-site-association')
     assert association.status_code==200
-    assert association.json['applinks']['details'][0]['components']==[{'/':'/salon/*/customer-entry'}]
+    assert association.json['applinks']['details'][0]['components']==[{'/':'/salon/*/customer-entry'}, {'/':'/salon/*/customer/link-account/*'}]
 
 
 def test_course_order_history_is_private_to_each_customer(platform, salons):

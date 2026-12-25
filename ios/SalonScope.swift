@@ -1,6 +1,21 @@
 import Foundation
 
 enum SalonScope {
+    static func scannedURL(_ value: String, tenant: String?) -> URL? {
+        guard value.count <= 2048, let url = URL(string: value),
+              let code = entryCode(url) ?? linkCode(url), tenant == nil || tenant == code else { return nil }
+        return url
+    }
+
+    static func linkCode(_ url: URL) -> String? {
+        guard trusted(url), url.query == nil, url.fragment == nil,
+              !url.absoluteString.contains("%") else { return nil }
+        let parts = url.path.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 6, parts[0].isEmpty, parts[1] == "salon", validCode(String(parts[2])),
+              parts[3] == "customer", parts[4] == "link-account",
+              String(parts[5]).range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil else { return nil }
+        return String(parts[2])
+    }
     static func scannedCode(_ value: String) -> String? {
         guard value.count <= 2048, let url = URL(string: value) else { return nil }
         return entryCode(url)
