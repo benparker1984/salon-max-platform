@@ -63,3 +63,17 @@ enum SalonScope {
             page.hasPrefix("customer/") || page.hasPrefix("activate/")
     }
 }
+
+
+/// Tracks navigation commands independently of redirects inside the web view.
+struct PortalNavigation {
+    var target: URL? = nil
+    var scan: Int = 0
+
+    mutating func load(_ url: URL, scan command: Int) -> URL? {
+        guard target != url || scan != command else { return nil }
+        target = url
+        scan = command
+        return url
+    }
+}

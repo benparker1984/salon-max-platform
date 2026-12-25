@@ -13,6 +13,7 @@ struct PortalView: View {
     @State private var bindingSalon = false
     @State private var showScanner = false
     @State private var pendingLinkURL: URL?
+    @State private var qrNavigation = 0
     @State private var linkMessage = false
     @State private var loading = true
     @State private var failed = false
@@ -44,7 +45,7 @@ struct PortalView: View {
                         }
                     }
                 } else {
-                PortalWebView(url: portalURL, refresh: refresh, back: back,
+                PortalWebView(url: portalURL, refresh: refresh, back: back, qrNavigation: qrNavigation,
                               loading: $loading, failed: $failed, canGoBack: $canGoBack,
                               scanQR: { showScanner = true })
                     .id(salonCode)
@@ -105,9 +106,12 @@ struct PortalView: View {
     private func openSalonQR(_ url: URL) {
         guard let code = SalonScope.entryCode(url) ?? SalonScope.linkCode(url) else { return }
         if !salonCode.isEmpty && salonCode != code { linkMessage = true; return }
-        Task {
-            await bindSalon(code)
-            if salonCode == code, SalonScope.linkCode(url) != nil { pendingLinkURL = url }
+        Task { @MainActor in
+            if salonCode.isEmpty { await bindSalon(code) }
+            guard salonCode == code else { return }
+            pendingLinkURL = SalonScope.linkCode(url) != nil ? url : nil
+            // A scan is a navigation command even when this same URL was opened before.
+            qrNavigation += 1
         }
     }
     @MainActor private func bindSalon(_ code: String) async {
@@ -140,6 +144,7 @@ struct PortalWebView: UIViewRepresentable {
     let url: URL
     let refresh: Int
     let back: Int
+    let qrNavigation: Int
     @Binding var loading: Bool
     @Binding var failed: Bool
     @Binding var canGoBack: Bool
@@ -150,16 +155,15 @@ struct PortalWebView: UIViewRepresentable {
         let view = WKWebView()
         view.navigationDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
-        context.coordinator.loadedURL = url
+        context.coordinator.navigation = PortalNavigation(target: url, scan: qrNavigation)
         view.load(URLRequest(url: url))
         return view
     }
     func updateUIView(_ view: WKWebView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        if coordinator.loadedURL != url {
-            coordinator.loadedURL = url
-            view.load(URLRequest(url: url))
+        if let destination = coordinator.navigation.load(url, scan: qrNavigation) {
+            view.load(URLRequest(url: destination))
         } else if coordinator.refresh != refresh {
             coordinator.refresh = refresh
             if view.url == nil { view.load(URLRequest(url: url)) } else { view.reload() }
@@ -171,7 +175,7 @@ struct PortalWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var parent: PortalWebView
-        var loadedURL: URL?
+        var navigation = PortalNavigation()
         var refresh = 0
         var back = 0
         init(_ parent: PortalWebView) { self.parent = parent }

@@ -422,3 +422,20 @@ def test_verified_qr_still_blocks_wrong_dob_and_second_customer(platform,handove
         full_name='Wrong Person',birthday='1990-02-04',email='wrong-'+uuid.uuid4().hex+'@example.invalid',password='disposable-test-password'))
     assert response.status_code==200 and 'does not match' in response.text
     with client.session_transaction() as state:assert 'salon_account' not in state
+
+
+def test_staff_live_status_distinguishes_unopened_scanned_and_expired(platform,handover):
+    h=handover;app,p=platform
+    result=api(h,'create',verified=True);identity=result.json['link_id']
+    base='/salon/'+h['salon']['business']+'/customer-link/'+h['cid']+'/status?link_id='+identity
+    owner=h['salon']['owner']
+    assert owner.get(base).json['opened_at'] is None
+    assert owner.get(base).json['verified'] is True
+    assert h['client'].get(base).status_code==403
+    assert app.test_client().get(base).status_code==403
+    path='/salon/'+h['salon']['business']+'/customer/link-account/'+h['tokens'][-1]
+    assert h['device'].get(path).status_code==303
+    status=owner.get(base).json
+    assert status['opened_at'] and status['state']=='awaiting_scan'
+    with app.app_context():p.platform_execute("update staff_customer_links set expires_at='2000-01-01' where link_id=?",(identity,))
+    assert owner.get(base).status_code==410

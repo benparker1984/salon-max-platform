@@ -22,7 +22,7 @@ def init_schema():
         claimed_at text, approved_at text, revoked_at text)''')
     db=p.get_platform_db()
     columns={row['name'] for row in db.execute("select * from pragma_table_info('staff_customer_links')")}
-    for name in ('verified_at','verified_by'):
+    for name in ('verified_at','verified_by','opened_at'):
         if name not in columns:db.execute('alter table staff_customer_links add column '+name+' text')
     db.commit()
 
@@ -83,6 +83,7 @@ def status(db, tenant, row):
         (tenant, row['claimed_account'])).fetchone() if row['claimed_account'] else None
     return dict(link_id=row['link_id'], expires_at=row['expires_at'],
                 state='linked' if row['approved_at'] else 'awaiting_staff' if account else 'awaiting_scan',
+                opened_at=row['opened_at'], verified=bool(row['verified_at']),
                 birth_date_matches=bool(account and web.matching_registration_birth_date(db, tenant, row['claimed_account'], row['customer_id'])),
                 registration=dict(account) if account else None)
 
@@ -140,6 +141,15 @@ def device_link():
     result = status(db, tenant, row)
     db.commit()
     return jsonify(ok=True, **result)
+
+
+@bp.get('/salon/<tenant>/customer-link/<cid>/status')
+def staff_status(tenant,cid):
+    web.tenant_record(tenant)
+    web.member(tenant,web.TEAM)
+    db=p.get_platform_db()
+    row=read_link(db,tenant,request.args.get('link_id'),cid=cid)
+    return jsonify(ok=True,**status(db,tenant,row))
 
 
 @bp.route('/salon/<tenant>/customer-link/<cid>', methods=['GET', 'POST'])
@@ -222,6 +232,12 @@ def claim(tenant, token):
     salon = web.tenant_record(tenant)
     if not re.fullmatch('[A-Za-z0-9_-]{43}', token):
         abort(404)
+    # Valid QR opens are visible to staff even before registration is completed.
+    db=p.get_platform_db()
+    opened=read_link(db,tenant,web.digest(token))
+    if request.method=='GET':
+        db.execute('update staff_customer_links set opened_at=? where link_id=?',(web.stamp(),opened['link_id']))
+        db.commit()
     if not session.get('salon_account'):
         from customer_onboarding import current_draft, complete
         draft = current_draft()

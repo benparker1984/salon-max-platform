@@ -50,3 +50,13 @@ assert(SalonScope.scannerAction(url(root + "/salon/scan-qr"), tenant: ""))
 assert(!SalonScope.registrationPage(url(root + "/salon/business_a/customer")))
 assert(!SalonScope.registrationPage(url(root + "/salon/create-account?redirect=other")))
 assert(!SalonScope.scannerAction(url(root + "/salon/scan-qr"), tenant: "business_a"))
+
+// After WebKit redirects from a linking URL to the dashboard, scanning that same
+// QR must issue another load of the QR URL. Routine view updates must not reload forms.
+var navigation = PortalNavigation()
+assert(navigation.load(url(link), scan: 1) == url(link))
+assert(navigation.load(url(link), scan: 1) == nil)
+assert(navigation.load(url(link), scan: 2) == url(link))
+assert(navigation.load(url(link), scan: 2) == nil)
+let nextLink = link.replacingOccurrences(of: String(repeating: "a", count: 43), with: String(repeating: "b", count: 43))
+assert(navigation.load(url(nextLink), scan: 3) == url(nextLink))
