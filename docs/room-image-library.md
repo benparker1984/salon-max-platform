@@ -7,3 +7,6 @@ The initial catalogue includes the three distinct pictures supplied by the owner
 Manufacturer source attribution identifies the supplier of the downloaded promotional assets; it does not imply an exclusive licence or endorsement. Source files are optimised copies for this software's room picker and retain the original product appearance. The catalogue is curated and versioned, not a runtime crawler. Platform review is at `/platform/room-image-library`; a salon's own collection is at `/salon/<tenant>/room-library`.
 
 Pi uploads use the device's existing paired tenant credentials. Failed uploads remain in the local durable outbox and retry when Sunbed Settings is opened. No native-till restart is needed for this web UI installation.
+
+
+Ergoline additions: 20 selectable entries covering 19 manufacturer models, sourced from the official Ergoline product pages at https://ergoline.de/en/products/ . `static/bed-library/ergoline-catalogue.json` retains the source page, image URL, filename and original checksum. Vitality UV and Hybrid size variants use the manufacturer's explicitly shared 50 / 46 family overview and are labelled as family views. Current verified models have pictures; no different-model picture is substituted for unverified older units. The picker and server validate both manufacturer and model for every built-in selection.

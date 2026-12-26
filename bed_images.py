@@ -9,14 +9,18 @@ LIBRARY={
  'megasun-smartsun-tower':('megaSun smartSun tower','bed-library/megasun-smartsun-tower.webp')}
 MODELS={'megasun-k7':'K7','megasun-k9s':'K9S','megasun-7900-alpha-deluxe':'7900 Alpha Deluxe','megasun-smartsun-tower':'smartSun'}
 # Curated manufacturer downloads; provenance is kept with the checked-in catalogue.
-_CATALOGUE=Path(__file__).parent/'static/bed-library/kbl-catalogue.json'
-KBL_ENTRIES=json.loads(_CATALOGUE.read_text(encoding='utf-8')) if _CATALOGUE.exists() else []
-for entry in KBL_ENTRIES:
+MANUFACTURERS={key:'megaSun / KBL' for key in LIBRARY}
+CATALOGUE_ENTRIES=[]
+for name in ('kbl-catalogue.json','ergoline-catalogue.json'):
+    path=Path(__file__).parent/'static/bed-library'/name
+    if path.exists():CATALOGUE_ENTRIES.extend(json.loads(path.read_text(encoding='utf-8')))
+for entry in CATALOGUE_ENTRIES:
     LIBRARY[entry['id']]=(entry['title'],entry['file'])
     MODELS[entry['id']]=entry['model']
+    MANUFACTURERS[entry['id']]=entry['manufacturer']
 
 def builtin_entries():
-    return [dict(id=key,manufacturer='megaSun / KBL',model=MODELS[key],title=value[0],preview='/static/'+value[1],scope='Salon Max library') for key,value in LIBRARY.items()]
+    return [dict(id=key,manufacturer=MANUFACTURERS[key],model=MODELS[key],title=value[0],preview='/static/'+value[1],scope='Salon Max library') for key,value in LIBRARY.items()]
 def library_image(choice):
     if choice.startswith('library:'):
         from room_library_client import content
@@ -35,7 +39,7 @@ def prepare(data):
                 if image.width*image.height>40000000:raise ValueError('Choose a photo under 40 megapixels.')
                 image=ImageOps.exif_transpose(image)
                 image.thumbnail((1600,1600))
-                image=image.convert('RGBA' if 'A' in image.getbands() else 'RGB')
+                image=image.convert('RGBA' if 'A' in image.getbands() or 'transparency' in image.info else 'RGB')
                 out=io.BytesIO();image.save(out,format='WEBP',quality=82,method=4)
                 if out.tell()>2*1024*1024:raise ValueError('This photo is still too large. Choose a smaller image.')
                 return out.getvalue()

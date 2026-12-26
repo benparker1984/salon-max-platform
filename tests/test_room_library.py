@@ -69,3 +69,36 @@ def test_builtin_pictures_are_tagged_and_room_picker_has_consent(platform,tenant
     client,base,_=office
     page=client.get(base+'sunbed-settings')
     assert page.status_code==200 and 'room-library-data' in page.text and '7900 Alpha Deluxe' in page.text
+
+
+def test_ergoline_model_selection_and_manufacturer_validation(platform,tenant,office):
+    import bed_images,room_library,replication,json
+    app,p=platform;client,base,_=office;business=tenant[0]
+    entries=[r for r in bed_images.builtin_entries() if r['manufacturer']=='Ergoline']
+    assert len(entries)==20
+    choice=next(r['id'] for r in entries if r['model']=='Essence 440')
+    assert not any(r['manufacturer']=='megaSun / KBL' and r['id']==choice for r in bed_images.builtin_entries())
+    with app.app_context():
+        db=p.get_platform_db()
+        with pytest.raises(ValueError):room_library.content(db,business,choice,'megaSun / KBL','Essence 440')
+        with pytest.raises(ValueError):room_library.content(db,business,choice,'Ergoline','Essence 48')
+        assert room_library.content(db,business,choice,'Ergoline','Essence 440')==bed_images.library_image(choice)
+        edits=[{'kind':'sites','key':'ERGOTEST','before':None,'after':dict(name='Ergoline test',code='ERGOTEST',is_active=1)},
+            {'kind':'sunbeds','key':json.dumps(['ERGOTEST',1]),'before':None,'after':dict(site_code='ERGOTEST',room_number=1,room_name='Room 1',bed_name='Bed 1',display_name='Test bed',manufacturer='',model='',bed_type='lay_down',is_active=1)}]
+        replication.exchange(db,business,'fixture',{'operation_id':uuid.uuid4().hex,'edits':edits});db.commit()
+    page=client.get(base+'sunbed-settings')
+    path=re.search('action="([^\"]+/sunbed-settings/[0-9]+/update)"',page.text).group(1)
+    assert client.post(path,data={**fields(page),'manufacturer':'Ergoline','model':'Essence 440','custom_name':'Test bed','room_image_choice':choice}).status_code==303
+    with app.app_context():
+        row=p.platform_query_one("select payload from shared_records where tenant=? and kind='sunbeds'",(business,))
+        saved=json.loads(row['payload'])
+        assert saved['manufacturer']=='Ergoline' and saved['model']=='Essence 440' and len(saved['bed_image_asset'])==64
+        assert p.platform_query_one('select count(*) as n from cloud_customer_minute_ledger where business_account_public_id=?',(business,))['n']==0
+
+
+def test_palette_room_images_preserve_transparency():
+    import bed_images
+    image=Image.new('P',(32,32));image.putpalette([255,0,0,0,255,0]+[0]*762);image.info['transparency']=bytes([0,255])
+    raw=io.BytesIO();image.save(raw,format='PNG')
+    converted=Image.open(io.BytesIO(bed_images.prepare(raw.getvalue())))
+    assert converted.mode=='RGBA' and converted.getpixel((0,0))[3]==0

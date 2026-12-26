@@ -52,7 +52,7 @@ def entries(db,tenant,inline=False):
 
 def content(db,tenant,choice,manufacturer,model):
     if not choice.startswith('library:'):
-        if choice not in bed_images.MODELS or manufacturer!='megaSun / KBL' or bed_images.MODELS[choice]!=model:
+        if choice not in bed_images.MODELS or bed_images.MANUFACTURERS.get(choice)!=manufacturer or bed_images.MODELS[choice]!=model:
             raise ValueError('Choose a library picture that matches this manufacturer and model.')
         return bed_images.library_image(choice)
     row=available(db,tenant,choice[8:])

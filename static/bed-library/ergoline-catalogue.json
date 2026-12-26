@@ -1,0 +1,222 @@
+[
+  {
+    "id": "ergoline-elements-7965b0",
+    "manufacturer": "Ergoline",
+    "model": "Elements",
+    "title": "Ergoline Elements",
+    "file": "bed-library/ergoline-elements-7965b0.webp",
+    "source_page": "https://ergoline.de/en/elementsbyergoline/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2024/08/Elements-1.jpg",
+    "source_filename": "Elements-1.jpg",
+    "source_sha256": "9d0028b2fb7a8a4c96e21894b8a3399068f64a159f6b607997219a758461312a"
+  },
+  {
+    "id": "ergoline-essence-440-01b47f",
+    "manufacturer": "Ergoline",
+    "model": "Essence 440",
+    "title": "Ergoline Essence 440",
+    "file": "bed-library/ergoline-essence-440-01b47f.webp",
+    "source_page": "https://ergoline.de/en/products/essence-440/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2021/09/Essence-440.png",
+    "source_filename": "Essence-440.png",
+    "source_sha256": "9e4206f46233c8c4b9f70fa0205db79050144c560103d2bde52c3bd64ec765a5"
+  },
+  {
+    "id": "ergoline-essence-48-980b8d",
+    "manufacturer": "Ergoline",
+    "model": "Essence 48",
+    "title": "Ergoline Essence 48",
+    "file": "bed-library/ergoline-essence-48-980b8d.webp",
+    "source_page": "https://ergoline.de/en/products/essence-48/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2024/11/ECU712_48SM_AN_freisteller-1536x1152.png",
+    "source_filename": "ECU712_48SM_AN_freisteller.png",
+    "source_sha256": "84a77adfa39b37036a4b43c0652cef9d9e010639b5566c96f4861c99ce663eba"
+  },
+  {
+    "id": "ergoline-prestige-edge-abea5f",
+    "manufacturer": "Ergoline",
+    "model": "Prestige Edge",
+    "title": "Ergoline Prestige Edge — Fusion",
+    "file": "bed-library/ergoline-prestige-edge-abea5f.webp",
+    "source_page": "https://ergoline.de/en/products/edge",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2025/09/Prestige-Fusion-Edge-Spectra-solarium-front-1.png",
+    "source_filename": "Prestige-Fusion-Edge-Spectra-solarium-front-1.png",
+    "source_sha256": "0da5487b5b555b152b42f22af877ecc25ca71b04557b34b916edb6fa8d296df3"
+  },
+  {
+    "id": "ergoline-prestige-edge-e4c2b6",
+    "manufacturer": "Ergoline",
+    "model": "Prestige Edge",
+    "title": "Ergoline Prestige Edge — Synergy",
+    "file": "bed-library/ergoline-prestige-edge-e4c2b6.webp",
+    "source_page": "https://ergoline.de/en/products/edge",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2025/09/Prestige-Synergy-Edge-Spectra-solarium-front-1.png",
+    "source_filename": "Prestige-Synergy-Edge-Spectra-solarium-front-1.png",
+    "source_sha256": "c6904455cb97faf3647bb7961a0df7bb8e70a582989e40a4d633fd789d860681"
+  },
+  {
+    "id": "ergoline-prestige-edge-dynamic-led",
+    "manufacturer": "Ergoline",
+    "model": "Prestige Edge Dynamic LED",
+    "title": "Ergoline Prestige Edge Dynamic LED",
+    "file": "bed-library/ergoline-prestige-edge-dynamic-led.webp",
+    "source_page": "https://ergoline.de/en/products/edge-led/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2026/04/PRESTIGE-EDGE-LED-Open-frei.png",
+    "source_filename": "PRESTIGE-EDGE-LED-Open-frei.png",
+    "source_sha256": "fcbd390b0f0c3b56b49343b335c8837f2b1ef350daed7f1867dc213187779756"
+  },
+  {
+    "id": "ergoline-pulse-pure-light-c0ff4b",
+    "manufacturer": "Ergoline",
+    "model": "Pulse Pure Light",
+    "title": "Ergoline Pulse Pure Light",
+    "file": "bed-library/ergoline-pulse-pure-light-c0ff4b.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2025/03/Ergoline-pulse-pure-vorscha.jpg",
+    "source_filename": "Ergoline-pulse-pure-vorscha.jpg",
+    "source_sha256": "0518c4da63a39db1b189e6ac422115ff8400839fdb4bb0c3b64f4c33de9ab8de"
+  },
+  {
+    "id": "ergoline-serenity-fusion-led-bdf54c",
+    "manufacturer": "Ergoline",
+    "model": "Serenity Fusion LED",
+    "title": "Ergoline Serenity Fusion LED",
+    "file": "bed-library/ergoline-serenity-fusion-led-bdf54c.webp",
+    "source_page": "https://ergoline.de/en/serenity/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2026/09/Serenity_FusionLED_Champagner_frontal_open_blackDisplay_FREI_Schatten-1536x1024.png",
+    "source_filename": "Serenity_FusionLED_Champagner_frontal_open_blackDisplay_FREI_Schatten.png",
+    "source_sha256": "8a413e31ab54f7cc34993c9ca819bad5be69e5b91e13f8dce12543bbeb0027ad"
+  },
+  {
+    "id": "ergoline-serenity-hybrid-led-0d5843",
+    "manufacturer": "Ergoline",
+    "model": "Serenity Hybrid LED",
+    "title": "Ergoline Serenity Hybrid LED",
+    "file": "bed-library/ergoline-serenity-hybrid-led-0d5843.webp",
+    "source_page": "https://ergoline.de/en/serenity/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2026/09/Serenity_HybridLED_Champagner_frontal_open_blackDisplay_FREI_Schatten-1536x1024.png",
+    "source_filename": "Serenity_HybridLED_Champagner_frontal_open_blackDisplay_FREI_Schatten.png",
+    "source_sha256": "9cbe4dfcaa145d302da18f7575dfc07bb84d0ed1fa4f81691294d414fa1e5f68"
+  },
+  {
+    "id": "ergoline-spectra-sun-angel-16362a",
+    "manufacturer": "Ergoline",
+    "model": "Spectra Sun Angel",
+    "title": "Ergoline Spectra Sun Angel",
+    "file": "bed-library/ergoline-spectra-sun-angel-16362a.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2022/05/sun-angel.jpg",
+    "source_filename": "sun-angel.jpg",
+    "source_sha256": "2340f29997b5295ab7464bee8bfa9d8d6920c0cf87b528d4020d2cf94d6db3ac"
+  },
+  {
+    "id": "ergoline-spirit-e35b00",
+    "manufacturer": "Ergoline",
+    "model": "Spirit",
+    "title": "Ergoline Spirit",
+    "file": "bed-library/ergoline-spirit-e35b00.webp",
+    "source_page": "https://ergoline.de/en/products/spirit",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2024/04/2394_JKG_Bildcontent_PL191_Ergoline_Spirit_2024_Frontal_closed-1536x1536.jpg",
+    "source_filename": "2394_JKG_Bildcontent_PL191_Ergoline_Spirit_2024_Frontal_closed-scaled.jpg",
+    "source_sha256": "c6147c6fd936dc8b6eadf0da5f63549709f419f4be5d5d8ea3d9ab6a93c607d3"
+  },
+  {
+    "id": "ergoline-sunrise-6200-b9b0ed",
+    "manufacturer": "Ergoline",
+    "model": "Sunrise 6200",
+    "title": "Ergoline Sunrise 6200",
+    "file": "bed-library/ergoline-sunrise-6200-b9b0ed.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2021/09/sunrise_6200.jpg",
+    "source_filename": "sunrise_6200.jpg",
+    "source_sha256": "c47c33f02592717d680ce809f0ea4ca8aeddb7b9060cf7e8caed61e294fcd3ee"
+  },
+  {
+    "id": "ergoline-sunrise-7200-887dcd",
+    "manufacturer": "Ergoline",
+    "model": "Sunrise 7200",
+    "title": "Ergoline Sunrise 7200",
+    "file": "bed-library/ergoline-sunrise-7200-887dcd.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2021/09/sunrise.jpg",
+    "source_filename": "sunrise.jpg",
+    "source_sha256": "907bc6ebc14425312ffe0734b25cd5ecebb3c2d1e0a8fcecfba595f192f8cbf2"
+  },
+  {
+    "id": "ergoline-sunrise-7200-led-d9a7ee",
+    "manufacturer": "Ergoline",
+    "model": "Sunrise 7200 LED",
+    "title": "Ergoline Sunrise 7200 LED",
+    "file": "bed-library/ergoline-sunrise-7200-led-d9a7ee.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2021/09/7200.jpg",
+    "source_filename": "7200.jpg",
+    "source_sha256": "be04856f6f2a6263e28f7a1719df686fafd4275ab1154e143cc6bc29dba0cbf7"
+  },
+  {
+    "id": "ergoline-vitality-balance-d24216",
+    "manufacturer": "Ergoline",
+    "model": "Vitality Balance",
+    "title": "Ergoline Vitality Balance",
+    "file": "bed-library/ergoline-vitality-balance-d24216.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2023/07/balance_slider.jpg",
+    "source_filename": "balance_slider.jpg",
+    "source_sha256": "2b96f8c479803370134b71458ab8fcddbb471c06a48850b50690264a58469bb7"
+  },
+  {
+    "id": "ergoline-vitality-fusion-50-3f41a0",
+    "manufacturer": "Ergoline",
+    "model": "Vitality Fusion 50",
+    "title": "Ergoline Vitality Fusion 50",
+    "file": "bed-library/ergoline-vitality-fusion-50-3f41a0.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2022/09/vitality_50.jpg",
+    "source_filename": "vitality_50.jpg",
+    "source_sha256": "ac6bf4d677fd9544ad4c79545dd759294eb69865f3b141010eef1971785d5b6f"
+  },
+  {
+    "id": "ergoline-vitality-hybrid-46-a7251f",
+    "manufacturer": "Ergoline",
+    "model": "Vitality Hybrid 46",
+    "title": "Ergoline Vitality Hybrid (50 / 46 family view)",
+    "file": "bed-library/ergoline-vitality-hybrid-50-a7251f.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2022/09/vitality_hybrid.jpg",
+    "source_filename": "vitality_hybrid.jpg",
+    "source_sha256": "17977ab947d397926af3702368b6a47f10adeb5940fb315a3fa0a387170f2a4f"
+  },
+  {
+    "id": "ergoline-vitality-hybrid-50-a7251f",
+    "manufacturer": "Ergoline",
+    "model": "Vitality Hybrid 50",
+    "title": "Ergoline Vitality Hybrid (50 / 46 family view)",
+    "file": "bed-library/ergoline-vitality-hybrid-50-a7251f.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2022/09/vitality_hybrid.jpg",
+    "source_filename": "vitality_hybrid.jpg",
+    "source_sha256": "17977ab947d397926af3702368b6a47f10adeb5940fb315a3fa0a387170f2a4f"
+  },
+  {
+    "id": "ergoline-vitality-uv-46-a8670e",
+    "manufacturer": "Ergoline",
+    "model": "Vitality UV 46",
+    "title": "Ergoline Vitality UV (50 / 46 family view)",
+    "file": "bed-library/ergoline-vitality-uv-50-a8670e.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2022/09/vitality_46.jpg",
+    "source_filename": "vitality_46.jpg",
+    "source_sha256": "6ee84cf1db774ad84ef580629a69eeabbf67bdeedc9c30e98a8e246025785abc"
+  },
+  {
+    "id": "ergoline-vitality-uv-50-a8670e",
+    "manufacturer": "Ergoline",
+    "model": "Vitality UV 50",
+    "title": "Ergoline Vitality UV (50 / 46 family view)",
+    "file": "bed-library/ergoline-vitality-uv-50-a8670e.webp",
+    "source_page": "https://ergoline.de/en/products/",
+    "source_image": "https://ergoline.de/en/wp-content/uploads/2022/09/vitality_46.jpg",
+    "source_filename": "vitality_46.jpg",
+    "source_sha256": "6ee84cf1db774ad84ef580629a69eeabbf67bdeedc9c30e98a8e246025785abc"
+  }
+]
