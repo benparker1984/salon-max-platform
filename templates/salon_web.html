@@ -376,16 +376,17 @@
 <a href="{{ url_for('salon.dashboard', tenant=tenant) }}">Back to your account</a>
 {% elif mode == 'marketing' %}
 <h2>Marketing outbox</h2>
+{% if target_customer %}<p><strong>Restricted to account {{ target_customer.account_number or target_customer.customer_number }} · {{ target_customer.first_name }} {{ target_customer.last_name }}.</strong> Only this customer's current channel permission is used.</p>{% endif %}
 <p><a href="{{ url_for('insights.page',tenant=tenant) }}">View Marketing Insights</a></p>
-<form method="get">
+<form method="get"><input type="hidden" name="customer_id" value="{{ target }}">
 <label>Audience<select name="audience">{% for key,label in segments.items() %}<option value="{{ key }}" {% if audience==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label>Period in days<input type="number" name="days" min="7" max="365" value="{{ days }}"></label>
 <label>Low-minute threshold<input type="number" name="low" min="1" max="120" value="{{ low }}"></label>
 <button>Preview audience</button></form>
-<form method="post">
+<form method="post"><input type="hidden" name="customer_id" value="{{ target }}">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="audience" value="{{ audience }}"><input type="hidden" name="days" value="{{ days }}"><input type="hidden" name="low" value="{{ low }}">
 <p>Current audience: {{ segments[audience] }} · {{ eligible.email }} eligible email recipients · {{ eligible.sms }} eligible SMS recipients. Membership and consent are checked again before delivery.</p>
-<details><summary>Preview eligible email recipients ({{ email_audience|length }})</summary><table><thead><tr><th>Account</th><th>Customer</th><th>Email</th></tr></thead><tbody>{% for recipient in email_audience %}<tr><td>{{ recipient.account_number or recipient.customer_number }}</td><td>{{ recipient.first_name }} {{ recipient.last_name }}</td><td>{{ recipient.destination }}</td></tr>{% else %}<tr><td colspan="3">No eligible email recipients.</td></tr>{% endfor %}</tbody></table></details>
+<details><summary>Preview eligible email recipients ({{ email_audience|length }})</summary><table><thead><tr><th>Account</th><th>Customer</th><th>Email</th></tr></thead><tbody>{% for recipient in email_audience %}<tr><td>{{ recipient.account_number or recipient.customer_number }}</td><td>{{ recipient.first_name }} {{ recipient.last_name }}</td><td>{{ recipient.destination }} <a href="{{ url_for('marketing.campaigns',tenant=tenant,customer_id=recipient.customer_id,audience=audience,days=days,low=low) }}">Only this customer</a></td></tr>{% else %}<tr><td colspan="3">No eligible email recipients.</td></tr>{% endfor %}</tbody></table></details>
 <label>Channel<select name="channel"><option value="email">Email</option><option value="sms">SMS</option></select></label>
 <label>Subject<input name="subject" maxlength="100" required></label>
 <label>Message<textarea name="body" maxlength="5000" rows="6" required></textarea></label>

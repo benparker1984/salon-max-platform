@@ -171,3 +171,19 @@ def test_automatic_email_worker_holds_older_queue_and_sends_new_approved_once(pl
         marketing.dispatch(100,approved_only=True);marketing.dispatch(100,approved_only=True)
         assert sent==[new['message_id']]
         assert p.platform_query_one('select status from web_marketing_outbox where message_id=?',(old['message_id'],))['status']=='queued'
+
+
+def test_campaign_can_be_restricted_to_one_customer_without_cross_tenant_access(platform,insight_data):
+    app,p=platform;d=insight_data;path='/salon/'+d['business']+'/marketing'
+    with app.app_context():
+        p.platform_execute("insert into web_marketing_consent values(?,?,'email','low@example.test',1,?)",(d['business'],d['ids']['Low'],p.now_utc_text()))
+    target=d['ids']['Lapsed']
+    preview=d['owner'].get(path+'?customer_id='+target)
+    assert preview.status_code==200 and b'Restricted to account' in preview.data
+    assert b'1 eligible email recipients' in preview.data
+    assert d['owner'].get(path+'?customer_id='+d['ids']['ForeignCanary']).status_code==404
+    data=dict(csrf='insights-test',audience='all',channel='email',subject='Single disposable test',body='Synthetic only',customer_id=target)
+    assert d['owner'].post(path,data=data).status_code==303
+    with app.app_context():
+        rows=p.platform_query_all('select customer_id,destination from web_marketing_outbox where tenant=?',(d['business'],))
+        assert len(rows)==1 and rows[0]['customer_id']==target and rows[0]['destination']=='lapsed@example.test'

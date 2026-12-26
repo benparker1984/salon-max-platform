@@ -91,6 +91,13 @@ def campaigns(tenant):
     account = web.member(tenant, {"owner"})
     segment,days,low=parameters({**request.values.to_dict(),'audience':request.values.get('audience','all')})
     selected=audience_ids(tenant,segment,days,low) if segment!='all' else None
+    target=request.values.get('customer_id','').strip()
+    target_customer=None
+    if target:
+        target_customer=p.platform_query_one("select customer_number,account_number,first_name,last_name from cloud_customers where business_account_public_id=? and customer_public_id=? and status='active'",(tenant,target))
+        if not target_customer:abort(404)
+        selected={target} if selected is None else set(selected)&{target}
+
     if request.method == "POST":
         web.verify_csrf()
         channel = request.form.get("channel")
@@ -119,7 +126,7 @@ def campaigns(tenant):
         where tenant=? group by channel,status order by channel,status
     """, (tenant,))
     return web.page(salon=salon, mode="marketing", counts=counts, team_account=account,segments=SEGMENTS,
-                    audience=segment,days=days,low=low,email_audience=recipients(tenant,'email',selected),eligible={channel:len(recipients(tenant,channel,selected)) for channel in CHANNELS})
+                    audience=segment,days=days,low=low,target=target,target_customer=target_customer,email_audience=recipients(tenant,'email',selected),eligible={channel:len(recipients(tenant,channel,selected)) for channel in CHANNELS})
 
 
 def recipients(tenant,channel,selected=None):
