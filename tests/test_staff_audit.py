@@ -77,3 +77,24 @@ def test_private_audit_import_is_idempotent_and_does_not_touch_balances(till):
     assert till.fetch_one('select count(*) from local_customer_staff_audit')[0]==1
     assert till.get_customer(1)['package_minutes']==120
     assert till.fetch_one('select count(*) from local_sync_outbox')[0]==0
+
+
+def test_serving_staff_on_sale_is_private_to_backoffice(platform,salons):
+    from test_provider_recovery import sale
+    app,p=platform;salon=salons[0]
+    marker='PRIVATE_SERVING_STAFF_'+uuid.uuid4().hex
+    event=sale(salon['headers']['X-SalonMax-Device-Id'],'staff-retail-'+uuid.uuid4().hex,123)
+    event['events'][0]['payload'].update(transaction_type='retail_sale',staff_name=marker,
+        customer_public_id=salon['ids'][0],customer_number='123',
+        total_amount=0,payment_method='cash',product_name='Disposable zero value test',quantity=1,notes='Internal test '+marker)
+    event['events'][0]['payload'].pop('minutes_included')
+    with app.app_context():
+        before=p.platform_query_one('select minutes_available from cloud_customer_minute_summary where customer_public_id=?',(salon['ids'][0],))['minutes_available']
+    assert app.test_client().post('/v1/sync/events/push',json=event,headers=salon['headers']).status_code==200
+    office=salon['owner'].get('/'+salon['slug']+'/cloud/transactions')
+    assert office.status_code==200 and marker in office.text
+    for route in ['/', '/customer/history', '/customer/top-up']:
+        page=salon['customer'].get('/salon/'+salon['business']+route)
+        assert page.status_code==200 and marker not in page.text and 'Served by' not in page.text
+    with app.app_context():
+        assert p.platform_query_one('select minutes_available from cloud_customer_minute_summary where customer_public_id=?',(salon['ids'][0],))['minutes_available']==before
