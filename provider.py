@@ -303,6 +303,7 @@ def ensure_business_settings_table():
         for row in db.execute("select name from pragma_table_info('business_settings')").fetchall()
     }
     columns_to_add = {
+        "happy_hour_enabled": "integer not null default 0",
         "till_theme_preset": "text not null default 'ultra_violet'",
         "peak_price_per_minute": "real not null default 0.65",
         "happy_hour_price_per_minute": "real not null default 0.55",
@@ -7352,6 +7353,7 @@ def business_settings():
 
 @app.post("/business-settings/update")
 def update_business_settings():
+    current_pricing = dict(business_settings_row())
     business_name = request.form.get("business_name", "").strip() or "Your Salon"
     currency_symbol = request.form.get("currency_symbol", "").strip() or "GBP"
 
@@ -7359,15 +7361,15 @@ def update_business_settings():
         default_package_validity_days = int(request.form.get("default_package_validity_days", "365").strip())
         default_prep_minutes = int(request.form.get("default_prep_minutes", "3").strip())
         default_cooldown_minutes = int(request.form.get("default_cooldown_minutes", "3").strip())
-        peak_price_per_minute = float(request.form.get("peak_price_per_minute", "0.65").strip())
-        happy_hour_price_per_minute = float(request.form.get("happy_hour_price_per_minute", "0.55").strip())
+        peak_price_per_minute = float(request.form.get("peak_price_per_minute", str(current_pricing["peak_price_per_minute"])).strip())
+        happy_hour_price_per_minute = float(request.form.get("happy_hour_price_per_minute", str(current_pricing["happy_hour_price_per_minute"])).strip())
     except ValueError:
         return redirect(url_for("business_settings"))
 
-    happy_hour_1_start = request.form.get("happy_hour_1_start", "10:00").strip() or "10:00"
-    happy_hour_1_end = request.form.get("happy_hour_1_end", "11:00").strip() or "11:00"
-    happy_hour_2_start = request.form.get("happy_hour_2_start", "20:00").strip() or "20:00"
-    happy_hour_2_end = request.form.get("happy_hour_2_end", "21:00").strip() or "21:00"
+    happy_hour_1_start = request.form.get("happy_hour_1_start", current_pricing["happy_hour_1_start"]).strip() or "10:00"
+    happy_hour_1_end = request.form.get("happy_hour_1_end", current_pricing["happy_hour_1_end"]).strip() or "11:00"
+    happy_hour_2_start = request.form.get("happy_hour_2_start", current_pricing["happy_hour_2_start"]).strip() or "20:00"
+    happy_hour_2_end = request.form.get("happy_hour_2_end", current_pricing["happy_hour_2_end"]).strip() or "21:00"
     management_report_emails = request.form.get("management_report_emails", "").strip()
     report_from_email = request.form.get("report_from_email", "").strip()
     smtp_host = request.form.get("smtp_host", "").strip()
@@ -7737,24 +7739,26 @@ def pricing():
         order by sites.name, devices.device_name
         """
     )
-    return render_template("pricing.html", rules=rules)
+    return render_template("pricing.html", rules=rules, settings=business_settings_row())
 
 
 @app.post("/pricing/update")
 def update_pricing():
-    rule_id = request.form.get("rule_id", "").strip()
-    price = request.form.get("price_per_minute", "").strip()
-
+    import importlib, math
+    policy=importlib.import_module('pi.till-source.native_till_app.pricing')
+    expected=session.get('unified_settings_csrf')
+    if expected and not hmac.compare_digest(expected,request.form.get('unified_csrf','')):abort(400)
     try:
-        price_value = float(price)
-    except ValueError:
-        return redirect(url_for("pricing"))
-
-    execute(
-        "update pricing_rules set price_per_minute = ? where id = ?",
-        (price_value, rule_id),
-    )
-    return redirect(url_for("pricing"))
+        if request.form.get('pricing_section')=='schedule':
+            values=policy.form_values(request.form)
+            execute('update business_settings set '+','.join(k+'=?' for k in values)+' where id=1',tuple(values.values()))
+        else:
+            value=float(request.form.get('price_per_minute',''))
+            if not math.isfinite(value) or value<0:raise ValueError('Enter a valid price.')
+            execute('update pricing_rules set price_per_minute=? where id=?',(value,request.form.get('rule_id','')))
+    except ValueError as error:
+        return redirect(url_for('pricing',notice=str(error)))
+    return redirect(url_for('pricing',notice='Pricing saved.'))
 
 
 @app.route("/packages")

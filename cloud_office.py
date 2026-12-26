@@ -411,7 +411,9 @@ def save_shared(db,scope,path,form,operation):
     if root not in kinds:abort(404)
     kind=kinds[root];creating=parts[-1]=='create'
     if path=='store/groups/create':kind='product_groups'
-    if root=='business-settings':key='salon'
+    schedule=root=='pricing' and form.get('pricing_section')=='schedule'
+    if schedule:kind='business_settings'
+    if root=='business-settings' or schedule:key='salon'
     elif creating:key=form.get('name' if kind=='product_groups' else 'code' if kind=='package_products' else 'sku' if kind=='retail_products' else '', '').strip() if kind!='staff_users' else 'staff_'+secrets.token_hex(16)
     elif root=='pricing':key=public_id(db,tenant,kind,form.get('rule_id',''))
     else:key=public_id(db,tenant,kind,parts[2] if root=='store' else parts[1])
@@ -420,9 +422,12 @@ def save_shared(db,scope,path,form,operation):
     if not creating and not row:abort(404)
     before=json.loads(row['payload']) if row else None
     after=dict(before or replication.CREATE_DEFAULTS.get(kind,{}))
-    if root=='business-settings':
+    if schedule:
+        policy=__import__('importlib').import_module('pi.till-source.native_till_app.pricing')
+        after.update(policy.form_values(form))
+    elif root=='business-settings':
         for k,old in list(after.items()):
-            if k not in replication.shared.FIELDS[kind] or k=='logo_asset':continue
+            if k not in replication.shared.FIELDS[kind] or k=='logo_asset' or k.startswith('happy_hour_') or k=='peak_price_per_minute':continue
             if k in {'email_reports_enabled','smtp_use_tls','auto_email_shift_reports','auto_email_daily_reports'}:after[k]=int(k in form)
             elif k in form and not(k=='smtp_password' and not form[k]):after[k]=number(form[k],True) if type(old) is int else number(form[k]) if type(old) is float else form[k].strip()
         if request.files.get('salon_logo') and request.files['salon_logo'].filename:after['logo_asset']=replication.store_asset(db,tenant,request.files['salon_logo'].read(2*1024*1024+1))

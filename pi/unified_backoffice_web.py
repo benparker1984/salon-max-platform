@@ -4,7 +4,7 @@ import math
 import re
 import secrets
 from pathlib import Path
-from flask import abort,request,session
+from flask import abort,request,session,render_template,redirect,url_for
 from werkzeug.datastructures import MultiDict
 
 COLORS=('till_primary_color','till_button_color','till_background_color','till_text_color')
@@ -46,6 +46,8 @@ def install(app,get_db):
             logo='/static/shared-images/'+digest+{'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp'}[mime]
         if request.form.get('clear_salon_logo')=='1':logo=''
         form=MultiDict(request.form)
+        for key in ("peak_price_per_minute","happy_hour_price_per_minute","happy_hour_1_start","happy_hour_1_end","happy_hour_2_start","happy_hour_2_end"):
+            if key in settings.keys():form[key]=str(settings[key])
         if not form.get('smtp_password'):form['smtp_password']=settings['smtp_password']
         request.form=form
         response=original()
@@ -53,3 +55,32 @@ def install(app,get_db):
                    (*changes.values(),preset,logo));db.commit()
         return response
     app.view_functions['update_business_settings']=save
+
+    # Both Pi and cloud render the same consolidated Pricing controls.
+    def pricing_page():
+        db=get_db()
+        if 'happy_hour_enabled' not in {r[1] for r in db.execute('pragma table_info(business_settings)')}:
+            db.execute('alter table business_settings add column happy_hour_enabled integer not null default 0');db.commit()
+        rules=db.execute("""select r.id,s.name as site_name,d.device_name,r.price_per_minute
+            from pricing_rules r left join sites s on s.id=r.site_id left join devices d on d.id=r.device_id
+            where r.is_active=1 order by s.name,d.device_name""").fetchall()
+        return render_template('pricing.html',rules=rules,settings=db.execute('select * from business_settings where id=1').fetchone(),notice=request.args.get('notice',''))
+    def pricing_save():
+        expected=session.get('unified_settings_csrf','')
+        if not expected or not hmac.compare_digest(expected,request.form.get('unified_csrf','')):abort(400,'Refresh Pricing before saving.')
+        import pricing_policy
+        db=get_db()
+        try:
+            if request.form.get('pricing_section')=='schedule':
+                values=pricing_policy.form_values(request.form)
+                db.execute('update business_settings set '+','.join(k+'=?' for k in values)+' where id=1',tuple(values.values()))
+            else:
+                value=float(request.form.get('price_per_minute',''))
+                if not math.isfinite(value) or value<0:raise ValueError('Enter a valid price.')
+                db.execute('update pricing_rules set price_per_minute=? where id=?',(value,request.form.get('rule_id','')))
+            db.commit()
+        except ValueError as error:
+            db.rollback();return redirect(url_for('pricing',notice=str(error)))
+        return redirect(url_for('pricing',notice='Pricing saved.'))
+    app.view_functions['pricing']=pricing_page
+    app.view_functions['update_pricing']=pricing_save

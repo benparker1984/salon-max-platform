@@ -48,38 +48,7 @@
                 </label>
             </div>
 
-            <div class="row">
-                <label style="flex:1;">
-                    <div class="muted">Peak Price Per Minute</div>
-                    <input type="number" step="0.01" min="0" name="peak_price_per_minute" value="{{ settings.peak_price_per_minute }}" style="width:100%;">
-                </label>
-                <label style="flex:1;">
-                    <div class="muted">Happy Hour Price Per Minute</div>
-                    <input type="number" step="0.01" min="0" name="happy_hour_price_per_minute" value="{{ settings.happy_hour_price_per_minute }}" style="width:100%;">
-                </label>
-            </div>
-
-            <div class="row">
-                <label style="flex:1;">
-                    <div class="muted">Happy Hour 1 Start</div>
-                    <input type="time" name="happy_hour_1_start" value="{{ settings.happy_hour_1_start }}" style="width:100%;">
-                </label>
-                <label style="flex:1;">
-                    <div class="muted">Happy Hour 1 End</div>
-                    <input type="time" name="happy_hour_1_end" value="{{ settings.happy_hour_1_end }}" style="width:100%;">
-                </label>
-            </div>
-
-            <div class="row">
-                <label style="flex:1;">
-                    <div class="muted">Happy Hour 2 Start</div>
-                    <input type="time" name="happy_hour_2_start" value="{{ settings.happy_hour_2_start }}" style="width:100%;">
-                </label>
-                <label style="flex:1;">
-                    <div class="muted">Happy Hour 2 End</div>
-                    <input type="time" name="happy_hour_2_end" value="{{ settings.happy_hour_2_end }}" style="width:100%;">
-                </label>
-            </div>
+            <p>Minute prices and happy hours are managed in <a href="{{ url_for('pricing') }}">Pricing</a>.</p>
 
             <div class="row">
                 <button type="submit">Save Business Settings</button>

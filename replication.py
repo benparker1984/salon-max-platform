@@ -238,7 +238,7 @@ def validate(kind, key, value):
             raise ValueError("Invalid shared image identity.")
         if field=="catalogue_name" and (not isinstance(item,str) or len(item)>200 or '/' in item or '\\' in item):
             raise ValueError("Invalid catalogue image name.")
-        if field in {"is_active","email_reports_enabled","auto_email_shift_reports","auto_email_daily_reports","smtp_use_tls"} and item not in (0,1):
+        if field in {"happy_hour_enabled","is_active","email_reports_enabled","auto_email_shift_reports","auto_email_daily_reports","smtp_use_tls"} and item not in (0,1):
             raise ValueError("Invalid enabled state.")
         if field in {"stock_quantity","minutes_included","validity_days","room_number"} and (type(item) is not int or item<0):
             raise ValueError("Invalid quantity.")

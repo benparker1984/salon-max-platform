@@ -200,6 +200,7 @@ class TillRepository:
             for row in self.fetch_all("select name from pragma_table_info('business_settings')")
         }
         columns_to_add = {
+            "happy_hour_enabled": "integer not null default 0",
             "sync_api_base_url": "text not null default 'https://api.salonmax.co.uk/v1'",
             "sync_stub_enabled": "integer not null default 1",
             "sync_poll_seconds": "integer not null default 15",
@@ -1913,35 +1914,15 @@ class TillRepository:
             status=row["status"],
         )
 
-    def price_per_minute_for(self, site_id: int, device_id: int):
-        row = self.fetch_one(
-            """
-            select price_per_minute
-            from pricing_rules
-            where is_active = 1
-              and site_id = ?
-              and device_id = ?
-            limit 1
-            """,
-            (site_id, device_id),
-        )
-        if row is not None:
-            return float(row["price_per_minute"])
-
-        row = self.fetch_one(
-            """
-            select price_per_minute
-            from pricing_rules
-            where is_active = 1
-              and site_id = ?
-              and device_id is null
-            limit 1
-            """,
-            (site_id,),
-        )
-        if row is not None:
-            return float(row["price_per_minute"])
-        return 0.55
+    def price_per_minute_for(self, site_id: int, device_id: int, now=None):
+        from .pricing import current_price
+        row=self.fetch_one("""select price_per_minute from pricing_rules where is_active=1
+            and site_id=? and (device_id=? or device_id is null)
+            order by case when device_id is null then 1 else 0 end,id limit 1""",(site_id,device_id))
+        settings=self.fetch_one('select * from business_settings where id=1') if self.table_exists('business_settings') else None
+        values=dict(settings) if settings else {}
+        standard=float(row['price_per_minute']) if row else float(values.get('peak_price_per_minute',0.55))
+        return current_price(values,standard,now)
 
     def quote_tanning_sale(
         self,

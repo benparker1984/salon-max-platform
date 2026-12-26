@@ -21,7 +21,7 @@ FIELDS = {
     "business_settings": ("business_name", "currency_symbol", "default_package_validity_days",
         "logo_asset",
         "till_primary_color", "till_button_color", "till_background_color", "till_text_color",
-        "peak_price_per_minute", "happy_hour_price_per_minute",
+        "peak_price_per_minute", "happy_hour_price_per_minute", "happy_hour_enabled",
         "happy_hour_1_start", "happy_hour_1_end", "happy_hour_2_start", "happy_hour_2_end",
         "till_theme_preset", "management_report_emails", "email_reports_enabled",
         "report_from_email", "smtp_host", "smtp_port", "smtp_username", "smtp_password", "smtp_use_tls",
