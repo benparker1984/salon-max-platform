@@ -82,6 +82,11 @@ def test_day_log_customer_links_and_receipt_details_are_tenant_scoped(platform,s
     assert b['owner'].get(path).status_code in (302,303,403)
     assert 'PRIVATE_1_' not in page.text and 'Chronological till log' in page.text
     assert a['customer'].get(path).status_code in (302,303,403)
+    for period,title in [('week','Week comparisons'),('month','Month comparisons')]:
+        view=a['owner'].get(path+'&report_period='+period)
+        assert view.status_code==200 and title in view.text
+        assert 'Revenue' in view.text and 'Existing-course visits' in view.text
+        assert 'report_period='+period in view.text
 
 
 def test_day_comparisons_dates_totals_sites_and_leap_year():
@@ -115,3 +120,38 @@ def test_day_comparisons_dates_totals_sites_and_leap_year():
     assert leap[0]['transactions']==0 and leap[0]['revenue']==0
     assert leap[2]['changes']['revenue']['label']=='Down 100.0%'
     assert leap[1]['changes']['revenue']['label']=='No recorded baseline'
+
+
+def test_weekly_monthly_comparisons_ranges_unique_customers_and_boundaries():
+    from pathlib import Path
+    from turnover_reports import day_log
+    db=sqlite3.connect(':memory:');db.row_factory=sqlite3.Row
+    db.executescript((Path(__file__).resolve().parents[1]/'schema.sql').read_text(encoding='utf-8'))
+    db.execute('alter table transactions add column staff_name_snapshot text')
+    rows=[('2026-12-21',1,2,'retail_sale','cash',1,'completed'),
+          ('2026-12-26',1,3,'retail_sale','card',1,'completed'),
+          ('2026-12-27',1,0,'tanning_sale','package_minutes',1,'completed'),
+          ('2026-12-28',1,100,'retail_sale','cash',2,'completed'),
+          ('2026-12-20',1,10,'retail_sale','cash',1,'completed'),
+          ('2025-12-22',1,20,'retail_sale','cash',1,'completed'),
+          ('2026-11-01',1,4,'retail_sale','card',1,'completed'),
+          ('2026-11-30',1,6,'retail_sale','card',1,'completed'),
+          ('2026-12-26',1,99,'retail_sale','cash',1,'void'),
+          ('2026-12-26',2,500,'retail_sale','cash',3,'completed')]
+    for i,(day,site,total,kind,payment,customer,status) in enumerate(rows):
+        db.execute('insert into transactions(transaction_number,created_at,site_id,total_amount,transaction_type,payment_method,customer_id,status) values(?,?,?,?,?,?,?,?)',(str(i),day+' 12:00:00',site,total,kind,payment,customer,status))
+    week=day_log(db,'2026-12-26','1','week')['comparisons']
+    assert [(r['day'],r['end']) for r in week]==[('2026-12-21','2026-12-27'),('2026-12-14','2026-12-20'),('2025-12-22','2025-12-28')]
+    assert [(r['revenue'],r['customers'],r['course_visits']) for r in week]==[(5,1,1),(10,1,0),(20,1,0)]
+    assert week[1]['changes']['revenue']['label']=='Down 50.0%'
+    month=day_log(db,'2026-12-26','1','month')['comparisons']
+    assert [(r['day'],r['end']) for r in month]==[('2026-12-01','2026-12-31'),('2026-11-01','2026-11-30'),('2025-12-01','2025-12-31')]
+    assert [(r['revenue'],r['customers'],r['course_visits']) for r in month]==[(115,2,1),(10,1,0),(20,1,0)]
+    assert month[1]['changes']['customers']['label']=='Up 100.0%'
+    jan=day_log(db,'2027-01-01','1','month')['comparisons']
+    assert jan[1]['day']=='2026-12-01' and jan[1]['end']=='2026-12-31'
+    feb=day_log(db,'2024-02-15','1','month')['comparisons']
+    assert feb[0]['end']=='2024-02-29' and feb[2]['end']=='2023-02-28'
+    week53=day_log(db,'2027-01-01','1','week')['comparisons']
+    assert week53[0]['day']=='2026-12-28' and week53[2]['day']=='2025-12-22'
+    assert day_log(db,'2026-12-26','1','invalid')['period']=='day'

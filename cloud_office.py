@@ -97,7 +97,7 @@ def install_helpers():
         if name=='reports.html':
             import turnover_reports
             context['turnover_chart']=turnover_reports.series(p.get_db())
-            context['day_till_log']=turnover_reports.day_log(p.get_db(),context['selected_day'],request.args.get('graph_site',''))
+            context['day_till_log']=turnover_reports.day_log(p.get_db(),context['selected_day'],request.args.get('graph_site',''),request.args.get('report_period','day'))
             import app_reports
             context['app_report']=app_reports.snapshot(p.get_platform_db(),scope['tenant'],request.args)
         context.update(url_for=office_url,salon_tenant=scope['tenant'],unified_settings_csrf=scope['csrf'],

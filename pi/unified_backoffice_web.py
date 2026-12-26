@@ -26,7 +26,7 @@ def install(app,get_db):
             from turnover_reports import series,day_log
             from datetime import datetime,timezone
             values['turnover_chart']=series(get_db())
-            values['day_till_log']=day_log(get_db(),request.args.get('selected_day') or datetime.now(timezone.utc).date().isoformat(),request.args.get('graph_site',''))
+            values['day_till_log']=day_log(get_db(),request.args.get('selected_day') or datetime.now(timezone.utc).date().isoformat(),request.args.get('graph_site',''),request.args.get('report_period','day'))
             try:
                 import json
                 from urllib.request import Request,urlopen

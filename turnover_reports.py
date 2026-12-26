@@ -38,7 +38,7 @@ def series(db):
         today=datetime.now(timezone.utc).date().isoformat())
 
 
-def day_log(db,selected_day,site=''):
+def day_log(db,selected_day,site='',period='day'):
     """Detailed read-only log; db is the existing tenant-only report projection."""
     from datetime import date,timedelta
     import re
@@ -79,18 +79,35 @@ def day_log(db,selected_day,site=''):
         left join staff_users v on v.id=ts.closed_by_user_id
         where datetime(ts.opened_at)<datetime(?) and (ts.closed_at is null or datetime(ts.closed_at)>=datetime(?))"""+
         (' and ts.site_id=?' if site else '')+' order by ts.opened_at',[end,start]+([site] if site else [])).fetchall()
-    # Calendar anniversary, clamped to 28 February when the previous year has no leap day.
+    from calendar import monthrange
+    period=period if period in ('day','week','month') else 'day'
     try:last_year=day.replace(year=day.year-1)
     except ValueError:last_year=day.replace(year=day.year-1,day=28)
+    if period=='week':
+        selected_start=day-timedelta(days=day.weekday())
+        iso=selected_start.isocalendar()
+        try:year_start=date.fromisocalendar(iso.year-1,iso.week,1)
+        except ValueError:year_start=date.fromisocalendar(iso.year-1,52,1)
+        ranges=[('Selected week',selected_start,selected_start+timedelta(days=6)),
+                ('Previous week',selected_start-timedelta(days=7),selected_start-timedelta(days=1)),
+                ('Same week last year',year_start,year_start+timedelta(days=6))]
+    elif period=='month':
+        selected_start=day.replace(day=1);previous_end=selected_start-timedelta(days=1)
+        year_start=selected_start.replace(year=day.year-1)
+        ranges=[('Selected month',selected_start,day.replace(day=monthrange(day.year,day.month)[1])),
+                ('Previous month',previous_end.replace(day=1),previous_end),
+                ('Same month last year',year_start,year_start.replace(day=monthrange(year_start.year,year_start.month)[1]))]
+    else:
+        ranges=[('Selected day',day,day),('Same day last week',day-timedelta(days=7),day-timedelta(days=7)),('Same date last year',last_year,last_year)]
     comparisons=[]
-    for label,target in [('Selected day',day),('Same day last week',day-timedelta(days=7)),('Same date last year',last_year)]:
+    for label,range_start,range_end in ranges:
         result=db.execute("""select count(*) as transactions,count(distinct customer_id) as customers,
             coalesce(sum(total_amount),0) as revenue,
             coalesce(sum(case when transaction_type='tanning_sale' and (payment_method='package_minutes'
                 or notes like '%Used % account mins%') then 1 else 0 end),0) as course_visits
-            from transactions where status='completed' and date(created_at)=?"""+
-            (' and site_id=?' if site else ''),[target.isoformat()]+([site] if site else [])).fetchone()
-        comparisons.append(dict(label=label,day=target.isoformat(),**dict(result)))
+            from transactions where status='completed' and date(created_at)>=? and date(created_at)<=?"""+
+            (' and site_id=?' if site else ''),[range_start.isoformat(),range_end.isoformat()]+([site] if site else [])).fetchone()
+        comparisons.append(dict(label=label,day=range_start.isoformat(),end=range_end.isoformat(),in_progress=period!='day' and range_start<=datetime.now(timezone.utc).date()<=range_end,**dict(result)))
     current=comparisons[0]
     for comparison in comparisons[1:]:
         changes={}
@@ -108,4 +125,4 @@ def day_log(db,selected_day,site=''):
         comparison['changes']=changes
     return dict(day=day.isoformat(),previous_day=(day-timedelta(days=1)).isoformat(),next_day=(day+timedelta(days=1)).isoformat(),rows=records,groups=groups,site=site,site_name=site_row['name'] if site_row else ('Selected site unavailable' if site else 'All sites'),
         total=round(sum(r['total_amount'] for r in completed),2),completed=len(completed),other_statuses=len(records)-len(completed),
-        comparisons=comparisons,customers=len({r['customer_id'] for r in completed if r['customer_record_id'] is not None}),shifts=[dict(r) for r in shifts])
+        period=period,comparisons=comparisons,customers=len({r['customer_id'] for r in completed if r['customer_record_id'] is not None}),shifts=[dict(r) for r in shifts])
