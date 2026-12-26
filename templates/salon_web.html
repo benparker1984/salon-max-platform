@@ -385,6 +385,7 @@
 <form method="post">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="audience" value="{{ audience }}"><input type="hidden" name="days" value="{{ days }}"><input type="hidden" name="low" value="{{ low }}">
 <p>Current audience: {{ segments[audience] }} · {{ eligible.email }} eligible email recipients · {{ eligible.sms }} eligible SMS recipients. Membership and consent are checked again before delivery.</p>
+<details><summary>Preview eligible email recipients ({{ email_audience|length }})</summary><table><thead><tr><th>Account</th><th>Customer</th><th>Email</th></tr></thead><tbody>{% for recipient in email_audience %}<tr><td>{{ recipient.account_number or recipient.customer_number }}</td><td>{{ recipient.first_name }} {{ recipient.last_name }}</td><td>{{ recipient.destination }}</td></tr>{% else %}<tr><td colspan="3">No eligible email recipients.</td></tr>{% endfor %}</tbody></table></details>
 <label>Channel<select name="channel"><option value="email">Email</option><option value="sms">SMS</option></select></label>
 <label>Subject<input name="subject" maxlength="100" required></label>
 <label>Message<textarea name="body" maxlength="5000" rows="6" required></textarea></label>

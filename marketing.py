@@ -119,11 +119,11 @@ def campaigns(tenant):
         where tenant=? group by channel,status order by channel,status
     """, (tenant,))
     return web.page(salon=salon, mode="marketing", counts=counts, team_account=account,segments=SEGMENTS,
-                    audience=segment,days=days,low=low,eligible={channel:len(recipients(tenant,channel,selected)) for channel in CHANNELS})
+                    audience=segment,days=days,low=low,email_audience=recipients(tenant,'email',selected),eligible={channel:len(recipients(tenant,channel,selected)) for channel in CHANNELS})
 
 
 def recipients(tenant,channel,selected=None):
-    rows=p.platform_query_all('''select m.customer_id,m.destination,c.email,c.phone from web_marketing_consent m
+    rows=p.platform_query_all('''select m.customer_id,m.destination,c.email,c.phone,c.customer_number,c.account_number,c.first_name,c.last_name from web_marketing_consent m
         join cloud_customers c on c.business_account_public_id=m.tenant and c.customer_public_id=m.customer_id
         where m.tenant=? and m.channel=? and m.granted=1 and c.status='active'
           and not exists(select 1 from customer_erasures e where e.tenant=m.tenant and e.customer_id=m.customer_id)''',(tenant,channel))

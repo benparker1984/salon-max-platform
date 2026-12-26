@@ -94,6 +94,10 @@ def install_helpers():
         if name=='sunbed_settings.html':
             import room_library
             context['room_library_entries']=room_library.entries(p.get_platform_db(),scope['tenant'])
+        if name=='customer_detail.html':
+            customer=context.get('customer')
+            if customer and customer['cloud_public_id']:
+                context['marketing_preferences']=p.platform_query_all('select channel,destination,granted,updated_at from web_marketing_consent where tenant=? and customer_id=? order by channel',(scope['tenant'],customer['cloud_public_id']))
         if name=='business_settings.html':
             import email_delivery
             context['hosted_email_ready']=email_delivery.enabled()
