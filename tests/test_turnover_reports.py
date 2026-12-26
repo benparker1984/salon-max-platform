@@ -104,7 +104,14 @@ def test_day_comparisons_dates_totals_sites_and_leap_year():
     result=day_log(db,'2026-12-26','1')['comparisons']
     assert [r['day'] for r in result]==['2026-12-26','2026-12-19','2025-12-26']
     assert [(r['revenue'],r['customers'],r['course_visits']) for r in result]==[(5,1,1),(3,1,1),(15,2,0)]
+    assert result[1]['changes']['revenue']==dict(label='Up 66.7%',direction='up')
+    assert result[2]['changes']['revenue']==dict(label='Down 66.7%',direction='down')
+    assert result[1]['changes']['customers']['label']=='No change (0%)'
+    assert result[2]['changes']['course_visits']['label']=='New activity (from 0)'
+    assert result[2]['changes']['customers']['label']=='Down 50.0%'
     assert day_log(db,'2026-12-26')['comparisons'][0]['revenue']==105
     leap=day_log(db,'2024-02-29','1')['comparisons']
     assert leap[2]['day']=='2023-02-28' and leap[2]['revenue']==9
     assert leap[0]['transactions']==0 and leap[0]['revenue']==0
+    assert leap[2]['changes']['revenue']['label']=='Down 100.0%'
+    assert leap[1]['changes']['revenue']['label']=='No recorded baseline'

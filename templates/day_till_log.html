@@ -20,12 +20,12 @@
 <section aria-label="Daily comparisons">
 <h3>Day comparisons</h3>
 <div class="day-log-table-wrap"><table class="day-log-table"><thead><tr><th scope="col">Metric</th>{% for comparison in day_till_log.comparisons %}<th scope="col">{{ comparison.label }}<br><a href="{{ url_for('reports',selected_day=comparison.day,graph_site=day_till_log.site) }}#day-till-log">{{ comparison.day }}</a></th>{% endfor %}</tr></thead><tbody>
-<tr><th scope="row">Revenue</th>{% for comparison in day_till_log.comparisons %}<td>£{{ '%.2f'|format(comparison.revenue) }}</td>{% endfor %}</tr>
-<tr><th scope="row">Customers served</th>{% for comparison in day_till_log.comparisons %}<td>{{ comparison.customers }}</td>{% endfor %}</tr>
-<tr><th scope="row">Existing-course visits</th>{% for comparison in day_till_log.comparisons %}<td>{{ comparison.course_visits }}</td>{% endfor %}</tr>
+<tr><th scope="row">Revenue</th>{% for comparison in day_till_log.comparisons %}<td>£{{ '%.2f'|format(comparison.revenue) }}{% if comparison.changes %}<br><small class="comparison-{{ comparison.changes.revenue.direction }}">{{ comparison.changes.revenue.label }}</small>{% endif %}</td>{% endfor %}</tr>
+<tr><th scope="row">Customers served</th>{% for comparison in day_till_log.comparisons %}<td>{{ comparison.customers }}{% if comparison.changes %}<br><small class="comparison-{{ comparison.changes.customers.direction }}">{{ comparison.changes.customers.label }}</small>{% endif %}</td>{% endfor %}</tr>
+<tr><th scope="row">Existing-course visits</th>{% for comparison in day_till_log.comparisons %}<td>{{ comparison.course_visits }}{% if comparison.changes %}<br><small class="comparison-{{ comparison.changes.course_visits.direction }}">{{ comparison.changes.course_visits.label }}</small>{% endif %}</td>{% endfor %}</tr>
 <tr><th scope="row">Recorded activity</th>{% for comparison in day_till_log.comparisons %}<td>{% if comparison.transactions %}{{ comparison.transactions }} completed transactions{% else %}No completed transactions recorded{% endif %}</td>{% endfor %}</tr>
 </tbody></table></div>
-<p class="muted">Same site selection throughout. Customers with an account are counted once per day; repeat course visits are counted separately. Last week is seven days earlier; last year is the same calendar date (29 February compares with 28 February). Missing history is shown as no recorded transactions, not proof the salon was closed. Cloud figures reflect the last successful sync.</p>
+<p class="muted">Changes show the selected day compared with each earlier date. A zero earlier value is labelled “New activity”; dates without recorded transactions show “No recorded baseline”. Same site selection throughout. Customers with an account are counted once per day; repeat course visits are counted separately. Last week is seven days earlier; last year is the same calendar date (29 February compares with 28 February). Missing history is shown as no recorded transactions, not proof the salon was closed. Cloud figures reflect the last successful sync.</p>
 </section>
 <div class="day-log-controls">
 <a href="{{ url_for('reports',selected_day=day_till_log.previous_day,graph_site=day_till_log.site,graph_from=request.args.get('graph_from',''),graph_to=request.args.get('graph_to','')) }}#day-till-log">← Previous day</a>

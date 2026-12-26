@@ -91,6 +91,21 @@ def day_log(db,selected_day,site=''):
             from transactions where status='completed' and date(created_at)=?"""+
             (' and site_id=?' if site else ''),[target.isoformat()]+([site] if site else [])).fetchone()
         comparisons.append(dict(label=label,day=target.isoformat(),**dict(result)))
+    current=comparisons[0]
+    for comparison in comparisons[1:]:
+        changes={}
+        for metric in ('revenue','customers','course_visits'):
+            now=Decimal(str(current[metric]));previous=Decimal(str(comparison[metric]))
+            difference=now-previous
+            if not comparison['transactions']:change=dict(label='No recorded baseline',direction='flat')
+            elif difference==0:change=dict(label='No change (0%)',direction='flat')
+            elif previous==0:change=dict(label='New activity (from 0)',direction='up')
+            else:
+                percent=(difference/abs(previous)*100).quantize(Decimal('0.1'),rounding=ROUND_HALF_UP)
+                direction='up' if difference>0 else 'down'
+                change=dict(label=('Up ' if direction=='up' else 'Down ')+str(abs(percent))+'%',direction=direction)
+            changes[metric]=change
+        comparison['changes']=changes
     return dict(day=day.isoformat(),previous_day=(day-timedelta(days=1)).isoformat(),next_day=(day+timedelta(days=1)).isoformat(),rows=records,groups=groups,site=site,site_name=site_row['name'] if site_row else ('Selected site unavailable' if site else 'All sites'),
         total=round(sum(r['total_amount'] for r in completed),2),completed=len(completed),other_statuses=len(records)-len(completed),
         comparisons=comparisons,customers=len({r['customer_id'] for r in completed if r['customer_record_id'] is not None}),shifts=[dict(r) for r in shifts])
