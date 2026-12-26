@@ -1,0 +1,9 @@
+<section class="panel stack"><h2>Customer app and QR usage</h2>
+<p>App accounts share access with the customer web portal. Account totals are current; purchases and QR scans use the date range below.</p>
+<form method="get" class="row"><label>From<input type="date" name="app_from" value="{{ app_report.start }}" required></label><label>To<input type="date" name="app_to" value="{{ app_report.end }}" required></label><button>Update app report</button></form>
+<div class="grid cards"><div><strong>{{ app_report.linked }}</strong><p>Active customers with linked app access</p><p>{{ app_report.adoption }}% of {{ app_report.active }} active customers</p></div>
+<div><strong>{{ app_report.paid_count }}</strong><p>Paid online course purchases</p><p>GBP {{ '%.2f'|format(app_report.paid_amount) }} · {{ app_report.paid_minutes }} minutes sold</p></div>
+<div><strong>{{ app_report.scans }}</strong><p>Successful customer QR scans</p><p>{{ app_report.unique_scanners }} different customers</p></div></div>
+<p>{{ app_report.manual_count }} app course orders confirmed at the salon in this period. {{ app_report.awaiting_now }} orders currently awaiting payment. Stripe test-mode purchases are excluded from online sales.</p>
+<p>QR scans count customer account cards successfully opened on a paired till, recorded from this update onwards. They are not completed tanning sessions or proof of attendance. Download and account-linking QR codes are excluded.</p>
+<table><thead><tr><th>Online course</th><th>Purchases</th><th>Minutes</th><th>Sales (GBP)</th></tr></thead><tbody>{% for row in app_report.courses %}<tr><td>{{ row.title }}</td><td>{{ row.count }}</td><td>{{ row.minutes }}</td><td>{{ '%.2f'|format(row.amount) }}</td></tr>{% else %}<tr><td colspan="4">No paid live online courses in this date range.</td></tr>{% endfor %}</tbody></table></section>

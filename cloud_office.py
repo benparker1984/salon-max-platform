@@ -91,6 +91,9 @@ def install_helpers():
     def scoped_render(name,**context):
         if not g.get('cloud_office_scope'):return original_render(name,**context)
         scope=g.cloud_office_scope
+        if name=='reports.html':
+            import app_reports
+            context['app_report']=app_reports.snapshot(p.get_platform_db(),scope['tenant'],request.args)
         context.update(url_for=office_url,salon_tenant=scope['tenant'],unified_settings_csrf=scope['csrf'],
             privacy_revision=scope['privacy_revision'],cloud_office=scope,notice=request.args.get('notice',''),
             staff_token=scope['csrf'],edit_token=scope['csrf'],busyness_url=url_for('salon.busyness_settings',tenant=scope['tenant']))
@@ -306,8 +309,9 @@ def mutate(db,scope,path):
     # Audit hashes cannot reveal PIN/password values through dictionary attacks.
     signature={'fields':{k:form.getlist(k) for k in form if k not in {'_office_csrf','csrf'}},'uploads':{}}
     for key,upload in request.files.items():
-        data=upload.read(2*1024*1024+1)
-        if len(data)>2*1024*1024:abort(413)
+        limit=20*1024*1024 if path.startswith('sunbed-settings/') else 2*1024*1024
+        data=upload.read(limit+1)
+        if len(data)>limit:abort(413,'Choose a room photo no larger than 20 MB.')
         signature['uploads'][key]=hashlib.sha256(data).hexdigest();upload.seek(0)
     digest=hmac.new(str(p.app.secret_key).encode(),json.dumps(signature,sort_keys=True).encode(),hashlib.sha256).hexdigest()
     prior=db.execute('select * from cloud_office_operations where tenant=? and operation_id=?',(tenant,operation)).fetchone()
@@ -447,7 +451,11 @@ def save_shared(db,scope,path,form,operation):
     elif root=='sunbed-settings':
         after.update(manufacturer=form.get('manufacturer','').strip(),model=form.get('model','').strip(),display_name=form.get('custom_name','').strip() or before.get('bed_name') or before.get('room_name') or 'Bed '+str(before['room_number']))
         upload=request.files.get('customer_display_image_file')
-        if upload and upload.filename:after['bed_image_asset']=replication.store_asset(db,tenant,upload.read(2*1024*1024+1))
+        import bed_images
+        choice=form.get('room_image_choice','keep')
+        if choice=='clear':after.update(bed_image_asset='',catalogue_asset='',catalogue_name='')
+        elif choice!='keep':after['bed_image_asset']=replication.store_asset(db,tenant,bed_images.library_image(choice))
+        if upload and upload.filename:after['bed_image_asset']=replication.store_asset(db,tenant,bed_images.prepare(upload.read(bed_images.UPLOAD_LIMIT+1)))
     else:
         fields=replication.shared.FIELDS[kind]
         for field in fields:

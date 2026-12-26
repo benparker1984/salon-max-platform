@@ -3,6 +3,7 @@ import io
 import json
 import re
 import secrets
+import uuid
 from flask import Blueprint, abort, flash, g, jsonify, make_response, redirect, request, url_for
 import provider as p
 import salon_web as web
@@ -11,6 +12,9 @@ bp=Blueprint('customer_cards',__name__)
 
 
 def init_schema():
+    p.platform_execute("""create table if not exists customer_qr_scans(
+        tenant text not null,scan_id text not null,customer_id text not null,
+        device text not null,created_at text not null,primary key(tenant,scan_id))""")
     p.platform_execute('''create table if not exists customer_account_cards (
         tenant text not null, customer_id text not null,
         account_id text not null references web_accounts(account_id) on delete cascade,
@@ -91,6 +95,12 @@ def resolve():
           and not exists(select 1 from web_customer_profiles w where w.tenant=a.tenant and w.account_id=a.account_id and coalesce(w.linked_at,'')='')''',
         (tenant,value['code']))
     if not row:abort(404)
+    scan_id=body.get('scan_id') or uuid.uuid4().hex
+    if not isinstance(scan_id,str) or not re.fullmatch('[a-f0-9]{32}',scan_id):abort(400)
+    prior=p.platform_query_one('select customer_id,device from customer_qr_scans where tenant=? and scan_id=?',(tenant,scan_id))
+    if prior and (prior['customer_id']!=row['customer_public_id'] or prior['device']!=g.device_terminal['terminal_device_public_id']):abort(409)
+    p.platform_execute("""insert into customer_qr_scans values(?,?,?,?,?) on conflict do nothing""",
+        (tenant,scan_id,row['customer_public_id'],g.device_terminal['terminal_device_public_id'],web.stamp()))
     return jsonify(ok=True,data={'customer_public_id':row['customer_public_id'],
         'account_number':row['account_number'] or row['customer_number'] or ''},identification_only=True)
 

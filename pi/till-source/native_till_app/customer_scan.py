@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 import re
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -58,7 +59,7 @@ def resolve_card(repo, raw, refresh_customers=None):
     if card['business'] != identity['business_account_public_id']:
         raise ScanError("This customer card belongs to another salon.")
     request = Request(base + '/customers/account-card/resolve',
-        data=json.dumps({'qr': raw}).encode(), headers={
+        data=json.dumps({'qr': raw,'scan_id':uuid.uuid4().hex}).encode(), headers={
             'Content-Type': 'application/json',
             'X-SalonMax-Business-Id': identity['business_account_public_id'],
             'X-SalonMax-Device-Id': identity['terminal_device_public_id'],

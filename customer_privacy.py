@@ -106,7 +106,7 @@ def remove_online_data(db,tenant,customer_id):
             db.execute('delete from '+table+' where tenant=? and account_id=?',(tenant,item['account_id']))
         db.execute('delete from web_account_recovery where account_id=?',(item['account_id'],))
     db.execute("delete from web_accounts where tenant=? and customer_id=? and role='customer'",(tenant,customer_id))
-    for table in ('web_marketing_consent','web_marketing_outbox'):
+    for table in ('web_marketing_consent','web_marketing_outbox','customer_qr_scans'):
         db.execute('delete from '+table+' where tenant=? and customer_id=?',(tenant,customer_id))
     # Unpaid pay-at-salon requests are not financial transactions.
     db.execute("delete from web_orders where tenant=? and customer_id=? and paid_at is null and stripe_account=''",(tenant,customer_id))

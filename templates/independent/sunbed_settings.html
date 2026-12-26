@@ -64,7 +64,7 @@
                             </select>
                             <input type="text" name="custom_name" value="{{ bed.custom_name }}" placeholder="Optional custom name, e.g. Ergoline Prestige">
                             <input type="hidden" name="existing_customer_display_image_path" value="{{ bed.customer_display_image_path }}">
-                            <input type="file" name="customer_display_image_file" accept="image/*">
+                            {% include 'room_image_picker.html' %}
                             <div class="muted" style="font-size: 12px;">Current image: {{ bed.customer_display_image_path or bed.default_catalogue_image_path or "Not set" }}</div>
                             <button type="submit">Save</button>
                         </form>
@@ -81,6 +81,11 @@
     </div>
 </div>
 <script>
+    document.querySelectorAll('.room-image-choice').forEach(select => select.addEventListener('change', () => {
+        const image=select.closest('form').querySelector('.room-image-preview');
+        const src=select.selectedOptions[0].dataset.preview;
+        image.hidden=!src;if(src)image.src=src;
+    }));
     const sunbedCatalogueByManufacturer = {{ sunbed_catalogue_by_manufacturer|tojson }};
 
     function populateSunbedModelSelect(select) {

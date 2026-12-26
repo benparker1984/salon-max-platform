@@ -30,6 +30,7 @@ import marketing_insights
 import customer_cards
 import customer_onboarding
 import staff_audit
+import app_reports
 import customer_linking
 import stripe_connect
 from commercial import bp as commercial_bp
@@ -52,12 +53,13 @@ app.register_blueprint(remote_maintenance.bp)
 app.register_blueprint(customer_branding.bp)
 app.register_blueprint(marketing_insights.bp)
 app.register_blueprint(customer_cards.bp)
+app.register_blueprint(app_reports.bp)
 app.register_blueprint(customer_onboarding.bp)
 app.register_blueprint(customer_linking.bp)
 app.register_blueprint(stripe_connect.bp)
 cloud_office.install_helpers()
 app.context_processor(updates.template_context)
-app.config.update(MAX_CONTENT_LENGTH=10 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
+app.config.update(MAX_CONTENT_LENGTH=24 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
                   SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=storage.postgres())
 
 # Keep every current commissioning action. Its templates have their own namespace.

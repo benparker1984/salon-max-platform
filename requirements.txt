@@ -6,3 +6,5 @@ cryptography>=44,<51
 tzdata>=2025.1
 qrcode[png]>=8.2,<9
 stripe>=17.2,<18
+
+Pillow>=10.4,<13

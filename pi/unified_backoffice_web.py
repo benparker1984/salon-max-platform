@@ -18,7 +18,19 @@ def install(app,get_db):
         row=get_db().execute('select business_account_public_id from local_device_identity order by id desc limit 1').fetchone()
         tenant=row[0] if row else ''
         token=session.setdefault('unified_settings_csrf',secrets.token_urlsafe(32))
-        return {'salon_tenant':tenant,'unified_settings_csrf':token}
+        values={'salon_tenant':tenant,'unified_settings_csrf':token}
+        if request.endpoint=='reports':
+            try:
+                import json
+                from urllib.request import Request,urlopen
+                from urllib.parse import urlencode
+                from backoffice_relay_worker import Worker
+                address,headers=Worker().credentials()
+                address=address.rsplit('/backoffice/relay',1)[0]+'/reports/app?'+urlencode({k:request.args.get(k,'') for k in ('app_from','app_to')})
+                with urlopen(Request(address,headers=headers),timeout=4) as response:values['app_report']=json.load(response)['data']
+            except Exception:
+                values['app_report_unavailable']=True
+        return values
     original=app.view_functions['update_business_settings']
     def save():
         expected=session.get('unified_settings_csrf','')
@@ -84,3 +96,23 @@ def install(app,get_db):
         return redirect(url_for('pricing',notice='Pricing saved.'))
     app.view_functions['pricing']=pricing_page
     app.view_functions['update_pricing']=pricing_save
+
+    original_bed_save=app.view_functions.get('update_sunbed_settings')
+    if original_bed_save:
+        app.config['MAX_CONTENT_LENGTH']=24*1024*1024
+        def bed_save(sunbed_id):
+            import bed_images,io
+            from werkzeug.datastructures import FileStorage
+            files=MultiDict(request.files);upload=files.get('customer_display_image_file')
+            choice=request.form.get('room_image_choice','keep')
+            try:
+                data=bed_images.library_image(choice) if choice not in ('keep','clear') else None
+                if upload and upload.filename:data=bed_images.prepare(upload.read(bed_images.UPLOAD_LIMIT+1))
+                if data:files['customer_display_image_file']=FileStorage(stream=io.BytesIO(data),filename='room.webp',content_type='image/webp')
+            except ValueError as error:abort(400,str(error))
+            request.files=files
+            response=original_bed_save(sunbed_id)
+            if choice=='clear' and not (upload and upload.filename):
+                db=get_db();db.execute("update sunbeds set customer_display_image_path='',default_catalogue_image_file='' where id=?",(sunbed_id,));db.commit()
+            return response
+        app.view_functions['update_sunbed_settings']=bed_save
