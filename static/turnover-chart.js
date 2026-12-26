@@ -30,21 +30,22 @@
  function point(n){n=Math.max(start,Math.min(end,n));selected=n;const row=daily[n-minimum]||{value:0,count:0};const text=fmt(n)+' · '+number(row.value)+' · '+row.count+' transactions';$('.report-point').textContent=text;$('.report-open-day').href=url(n);$('.report-open-day').textContent='Open '+fmt(n)+' transactions ↓';$('.report-tooltip').textContent=text;}
  function draw(){
   aggregate();const rows=daily.filter(r=>r.day>=start&&r.day<=end),total=rows.reduce((s,r)=>s+r.value,0),count=rows.reduce((s,r)=>s+r.count,0),high=Math.max(metric.value==='transactions'?1:100,...rows.map(r=>r.value)),low=Math.min(0,...rows.map(r=>r.value)),span=high-low||1;
-  const x=n=>75+(n-start)/Math.max(1,end-start)*1005,y=v=>260-(v-low)/span*235;
-  let svg='';for(let i=0;i<=4;i++){const v=low+span*i/4;svg+=`<line class="grid" x1="75" x2="1080" y1="${y(v)}" y2="${y(v)}"/><text x="69" y="${y(v)+4}" text-anchor="end">${number(v)}</text>`;}
+  const width=Math.max(360,Math.round(chart.getBoundingClientRect().width));chart.setAttribute('viewBox',`0 0 ${width} 310`);
+  const x=n=>75+(n-start)/Math.max(1,end-start)*(width-95),y=v=>260-(v-low)/span*235;
+  let svg='';for(let i=0;i<=4;i++){const v=low+span*i/4;svg+=`<line class="grid" x1="75" x2="${width-20}" y1="${y(v)}" y2="${y(v)}"/><text x="69" y="${y(v)+4}" text-anchor="end">${number(v)}</text>`;}
   svg+=`<path class="report-line" d="${path(rows,x,y)}"/>`;
   if(rows.length<=100)svg+=rows.map(r=>`<circle class="report-dot" cx="${x(r.day)}" cy="${y(r.value)}" r="3"/>`).join('');
-  for(let i=0;i<=5;i++){const n=Math.round(start+(end-start)*i/5);if(i&&n===start)continue;svg+=`<text x="${x(n)}" y="291" text-anchor="${i===0?'start':i===5?'end':'middle'}">${fmt(n)}</text>`;}
+  const ticks=width<600?2:5;for(let i=0;i<=ticks;i++){const n=Math.round(start+(end-start)*i/ticks);if(i&&n===start)continue;svg+=`<text x="${x(n)}" y="291" text-anchor="${i===0?'start':i===ticks?'end':'middle'}">${fmt(n)}</text>`;}
   chart.innerHTML=svg;chart.setAttribute('aria-label',metric.selectedOptions[0].text+' from '+fmt(start)+' to '+fmt(end)+': '+number(total));
   $('.report-summary').innerHTML=`<span>${fmt(start)} – ${fmt(end)}<strong>${number(total)}</strong></span><span>Daily average<strong>${number(total/rows.length)}</strong></span><span>Transactions<strong>${count.toLocaleString('en-GB')}</strong></span>`;
   $('.report-empty').hidden=count>0;$('.report-from').value=iso(start);$('.report-to').value=iso(end);
-  const ox=n=>(n-minimum)/Math.max(1,today-minimum)*1100,oy=v=>55-(v-low)/span*45;
+  const ox=n=>(n-minimum)/Math.max(1,today-minimum)*1100;
   const overviewHigh=Math.max(1,...daily.map(r=>r.value)),overviewLow=Math.min(0,...daily.map(r=>r.value));
   const overviewY=v=>55-(v-overviewLow)/(overviewHigh-overviewLow)*48;
   overview.innerHTML=`<path d="M0,60 ${path(daily,ox,overviewY).replace(/^M/,'L')} L1100,60Z" fill="#9aaeb8"/><rect x="${ox(start)}" y="1" width="${Math.max(3,ox(end)-ox(start))}" height="62" fill="#155e75" fill-opacity=".17" stroke="#155e75" stroke-width="2"/>`;
   for(const [selector,value] of [['.report-start-slider',start],['.report-end-slider',end]]){const slider=$(selector);slider.max=String(today-minimum);slider.value=String(value-minimum);slider.setAttribute('aria-valuetext',fmt(value));}
   $('.report-daily-table tbody').innerHTML=rows.slice(-4000).map(r=>`<tr><td><a href="${url(r.day).pathname+url(r.day).search}">${fmt(r.day)}</a></td><td>${number(r.value)}</td><td>${r.count}</td></tr>`).join('');
-  calendar();point(selected);history.replaceState(null,'',url(selected));
+  calendar();point(selected);
  }
  function setRange(a,b,focus=true){start=Math.max(minimum,Math.min(a,today));end=Math.max(start,Math.min(b,today));if(focus){const date=new Date(end*dayms);focusYear=date.getUTCFullYear();focusMonth=date.getUTCMonth();}selected=Math.max(start,Math.min(selected,end));$('.report-validation').hidden=true;draw();}
  function shift(direction){const size=end-start+1;let a=start+direction*size,b=end+direction*size;if(a<minimum){b+=minimum-a;a=minimum;}if(b>today){a-=b-today;b=today;}setRange(a,b);}
@@ -54,7 +55,7 @@
  for(const selector of ['.report-from','.report-to'])$(selector).onchange=()=>{const a=$('.report-from').value,b=$('.report-to').value;if(!valid(a)||!valid(b)||a>b){$('.report-validation').hidden=false;return;}setRange(index(a),index(b));};
  $('.report-start-slider').oninput=e=>setRange(minimum+Number(e.target.value),end);
  $('.report-end-slider').oninput=e=>setRange(start,minimum+Number(e.target.value));
- chart.onpointermove=e=>{const box=chart.getBoundingClientRect();const x=(e.clientX-box.left)/box.width*1100;point(Math.round(start+(x-75)/1005*(end-start)));$('.report-tooltip').hidden=false;};
+ chart.onpointermove=e=>{const box=chart.getBoundingClientRect();const width=Math.max(360,Math.round(box.width)),x=(e.clientX-box.left)/box.width*width;point(Math.round(start+(x-75)/(width-95)*(end-start)));$('.report-tooltip').hidden=false;};
  chart.onpointerleave=()=>{$('.report-tooltip').hidden=true;};
  chart.onclick=()=>{location.href=url(selected);};
  let drag=null;overview.onpointerdown=e=>{overview.setPointerCapture(e.pointerId);drag={x:e.clientX,start,end};};
