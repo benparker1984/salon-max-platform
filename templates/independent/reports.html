@@ -1,6 +1,7 @@
 {% extends "independent/base.html" %}
 {% block content %}
 <div class="stack">
+{% if turnover_chart %}{% include "turnover_chart.html" %}{% endif %}
 {% if app_report %}{% include "app_report.html" %}{% endif %}
     {% if notice %}
     <div class="panel" style="padding:12px 16px; background:#ecfccb; color:#166534; box-shadow:none;">

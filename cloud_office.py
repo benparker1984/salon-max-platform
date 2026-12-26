@@ -95,6 +95,8 @@ def install_helpers():
             import room_library
             context['room_library_entries']=room_library.entries(p.get_platform_db(),scope['tenant'])
         if name=='reports.html':
+            import turnover_reports
+            context['turnover_chart']=turnover_reports.series(p.get_db())
             import app_reports
             context['app_report']=app_reports.snapshot(p.get_platform_db(),scope['tenant'],request.args)
         context.update(url_for=office_url,salon_tenant=scope['tenant'],unified_settings_csrf=scope['csrf'],

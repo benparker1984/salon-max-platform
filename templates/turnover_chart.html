@@ -1,0 +1,31 @@
+<section class="panel turnover-report" aria-label="Visual sales report">
+<link rel="stylesheet" href="{{ url_for('static',filename='turnover-chart.css') }}">
+<h1>Sales at a glance</h1>
+<p class="muted">Move through your trading history. Select a year, month or day, or drag the date-range controls below the graph.</p>
+<div class="report-years report-scroll" aria-label="Choose year"></div>
+<div class="report-months report-scroll" aria-label="Choose month"></div>
+<div class="report-days report-scroll" aria-label="Open a day's transactions"></div>
+<div class="report-toolbar">
+<button type="button" class="report-prev secondary" aria-label="Previous date range">← Earlier</button>
+<button type="button" class="report-next secondary" aria-label="Next date range">Later →</button>
+<button type="button" data-preset="today" class="secondary">Today</button>
+<button type="button" data-preset="week" class="secondary">7 days</button>
+<button type="button" data-preset="month" class="secondary">30 days</button>
+<button type="button" data-preset="all" class="secondary">All history</button>
+<label>Show<select class="report-metric"><option value="sales">Sales total</option><option value="cash">Cash</option><option value="card">Card</option><option value="courses">Courses</option><option value="tanning">Tanning</option><option value="retail">Retail</option><option value="transactions">Transactions</option></select></label>
+<label>Site<select class="report-site"><option value="">All sites</option>{% for site in turnover_chart.sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</select></label>
+<label>From<input type="date" class="report-from"></label><label>To<input type="date" class="report-to"></label>
+</div>
+<p class="report-validation" role="alert" hidden>Choose valid dates with the end on or after the start.</p>
+<div class="report-summary" aria-live="polite"></div>
+<div class="report-chart-wrap"><svg class="report-chart" viewBox="0 0 1100 310" role="img" aria-label="Daily sales chart"></svg><output class="report-tooltip" hidden></output></div>
+<p class="report-empty" hidden>No completed transactions recorded in this range.</p>
+<div class="report-overview-wrap"><svg class="report-overview" viewBox="0 0 1100 65" aria-label="Overview of trading history" role="img"></svg></div>
+<div class="report-range-controls"><label>Range start<input class="report-start-slider" type="range" min="0" max="1" value="0"></label><label>Range end<input class="report-end-slider" type="range" min="0" max="1" value="1"></label></div>
+<p class="report-point" aria-live="polite">Point to the graph or select a date to inspect a day's total.</p>
+<a class="report-open-day app-button" href="{{ url_for('reports',selected_day=selected_day) }}">Open selected day's transactions ↓</a>
+<details><summary>Daily figures and how this chart is calculated</summary><p>Completed till transactions only, using the same sales totals and reporting dates as the reports below. Voided and unfinished transactions are excluded. This is recorded sales activity, not a bank settlement report. App purchases appear here once recorded in till transactions; the separate app report remains available below. Days without recorded completed transactions show zero. Select a site to filter the graph; the detailed report below retains its existing all-site view.</p><div class="report-table-wrap"><table class="report-daily-table"><thead><tr><th>Date</th><th>Selected measure</th><th>Transactions</th></tr></thead><tbody></tbody></table></div></details>
+<noscript><p>The interactive graph needs JavaScript. Date-based reports remain available below.</p></noscript>
+<script type="application/json" id="turnover-report-data">{{ turnover_chart|tojson }}</script>
+<script src="{{ url_for('static',filename='turnover-chart.js') }}" defer></script>
+</section>

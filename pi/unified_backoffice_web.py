@@ -23,6 +23,8 @@ def install(app,get_db):
             from room_library_client import entries
             values['room_library_entries']=entries(get_db())
         if request.endpoint=='reports':
+            from turnover_reports import series
+            values['turnover_chart']=series(get_db())
             try:
                 import json
                 from urllib.request import Request,urlopen
