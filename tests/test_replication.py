@@ -366,3 +366,75 @@ def test_uncertain_redemption_holds_only_its_customer_and_other_topups_auto_sync
     assert till.fetch_one('select state from local_redemptions')[0]==state
     assert till.fetch_one('select count(*) from local_sync_outbox')[0]==0
     assert till.apply_customer_state(payload,0)['imported_count']==0
+
+
+def test_reconcile_absent_tombstone_blocks_late_reservation_without_ledger(cloud):
+    import replication
+    from flask import g
+    db,_=cloud
+    db.execute('create table cloud_customer_minute_ledger(business_account_public_id text,terminal_device_public_id text,source_event_id text)')
+    db.execute("create table cloud_customers(business_account_public_id text,customer_public_id text,status text)")
+    db.execute("insert into cloud_customers values('salon','customer','active')")
+    op='a'*32
+    assert replication.reconcile_redemption(db,'salon','device',op,'customer',6)=='cancelled'
+    assert replication.reconcile_redemption(db,'salon','device',op,'customer',6)=='cancelled'
+    with replication.p.app.test_request_context(json={'operation_id':op,'customer_public_id':'customer','minutes':6}):
+        g.device_terminal={'business_account_public_id':'salon','terminal_device_public_id':'device'}
+        assert replication.reserve_minutes().get_json()['state']=='cancelled'
+    # No ledger/summary tables exist: touching balances would have failed.
+    assert db.execute('select count(*) from cloud_redemptions').fetchone()[0]==1
+
+
+@pytest.mark.parametrize('state',['reserved','committed','cancelled'])
+def test_reconcile_preserves_existing_cloud_states_and_scope(cloud,state):
+    import replication
+    db,_=cloud;op='b'*32
+    db.execute('create table cloud_customer_minute_ledger(business_account_public_id text,terminal_device_public_id text,source_event_id text)')
+    db.execute('insert into cloud_redemptions values(?,?,?,?,?,?)',('salon','device',op,'customer',6,state))
+    assert replication.reconcile_redemption(db,'salon','device',op,'customer',6)==state
+    with pytest.raises(ValueError):
+        replication.reconcile_redemption(db,'salon','device',op,'other',6)
+    assert replication.reconcile_redemption(db,'other-salon','device',op,'customer',6)=='cancelled'
+    assert db.execute("select state from cloud_redemptions where tenant='salon'").fetchone()[0]==state
+
+
+@pytest.mark.parametrize('remote',['cancelled','reserved','committed','offline','wrong-identity'])
+def test_native_reconciliation_never_changes_minutes(till,monkeypatch,remote):
+    from urllib.error import URLError
+    r=importlib.import_module('pi.till-source.native_till_app.redemptions')
+    op='c'*32
+    with till.connection() as db:
+        r.install(db)
+        db.execute('insert into local_redemptions values(?,?,?,?,?)',(op,'request','shared-customer',6,'pending'))
+    def send(repo,body,endpoint):
+        assert endpoint=='/sync/reconcile-authorisation'
+        if remote=='offline': raise URLError('offline')
+        return dict(ok=True,state='cancelled' if remote=='wrong-identity' else remote,
+                    operation_id=op,customer_public_id='wrong' if remote=='wrong-identity' else 'shared-customer',minutes=6)
+    monkeypatch.setattr(r,'send',send)
+    before=till.get_customer(1)['package_minutes']
+    assert r.reconcile_pending(till)==(1 if remote=='cancelled' else 0)
+    assert till.fetch_one('select state from local_redemptions')[0]==('cancelled' if remote=='cancelled' else 'pending')
+    assert till.get_customer(1)['package_minutes']==before
+    assert till.fetch_one('select count(*) from transactions')[0]==0
+    assert till.fetch_one('select count(*) from local_sync_outbox')[0]==0
+
+
+def test_reconciliation_skips_fresh_requests(till,monkeypatch):
+    import time
+    r=importlib.import_module('pi.till-source.native_till_app.redemptions');op='d'*32
+    with till.connection() as db:
+        r.install(db)
+        db.execute('insert into local_redemptions values(?,?,?,?,?)',(op,'request','shared-customer',6,'pending'))
+        db.execute('insert into local_redemption_diagnostics(operation_id,created_at) values(?,?)',(op,time.time()))
+    monkeypatch.setattr(r,'send',lambda *a,**kw:pytest.fail('Fresh request must not be reconciled'))
+    assert r.reconcile_pending(till)==0
+
+
+def test_reconcile_orphan_ledger_requires_review(cloud):
+    import replication
+    db,_=cloud;op='e'*32
+    db.execute('create table cloud_customer_minute_ledger(business_account_public_id text,terminal_device_public_id text,source_event_id text)')
+    db.execute('insert into cloud_customer_minute_ledger values(?,?,?)',('salon','device',op))
+    assert replication.reconcile_redemption(db,'salon','device',op,'customer',6)=='review_required'
+    assert db.execute('select count(*) from cloud_redemptions').fetchone()[0]==0

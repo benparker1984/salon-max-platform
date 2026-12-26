@@ -103,6 +103,47 @@ def public_image(tenant,digest):
     return response
 
 
+def reconcile_redemption(db, tenant, device, operation, customer, minutes):
+    """Close an absent intent atomically, without touching either minute ledger."""
+    if p.postgres():
+        db.raw.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (tenant,))
+    row = db.execute("select * from cloud_redemptions where tenant=? and device=? and operation_id=?",
+                     (tenant, device, operation)).fetchone()
+    if row and (row["customer_id"] != customer or row["minutes"] != minutes):
+        raise ValueError("Authorisation identity does not match.")
+    if row:
+        return row["state"]
+    if db.execute("""select 1 from cloud_customer_minute_ledger
+            where business_account_public_id=? and terminal_device_public_id=? and source_event_id=? limit 1""",
+            (tenant,device,operation)).fetchone():
+        return "review_required"
+    # A tombstone also prevents a delayed original request from reserving minutes.
+    db.execute("insert into cloud_redemptions values(?,?,?,?,?,?)",
+               (tenant, device, operation, customer, minutes, "cancelled"))
+    return "cancelled"
+
+
+@bp.post("/v1/sync/reconcile-authorisation")
+def reconcile_authorisation():
+    terminal = g.device_terminal
+    body = request.get_json(silent=True) or {}
+    operation, customer, minutes = body.get("operation_id"), body.get("customer_public_id"), body.get("minutes")
+    if (not isinstance(operation, str) or not re.fullmatch(r"[a-f0-9]{32}", operation)
+            or not isinstance(customer, str) or not customer or type(minutes) is not int or not 1 <= minutes <= 10000):
+        abort(400)
+    db = p.get_platform_db()
+    try:
+        state = reconcile_redemption(db, terminal["business_account_public_id"],
+            terminal["terminal_device_public_id"], operation, customer, minutes)
+        db.commit()
+    except ValueError as error:
+        db.rollback()
+        return jsonify(ok=False, error=str(error)), 409
+    response = jsonify(ok=True, state=state, operation_id=operation, customer_public_id=customer, minutes=minutes)
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
 @bp.post("/v1/sync/reserve-minutes")
 def reserve_minutes():
     terminal = g.device_terminal
@@ -209,13 +250,13 @@ def validate(kind, key, value):
             raise ValueError("Invalid timing or port value.")
         if field.endswith("_color") and not re.fullmatch(r"#[a-fA-F0-9]{6}",str(item)):
             raise ValueError("Choose a valid colour.")
-        if field=="currency_symbol" and item not in {"GBP","£"}:
+        if field=="currency_symbol" and item not in {"GBP","Ã‚Â£"}:
             raise ValueError("This salon's payments currently use GBP.")
     if kind == "staff_users":
         if value.get("role") not in {"owner","manager","staff"}:
             raise ValueError("Invalid staff role.")
         if not re.fullmatch(r"[0-9]{4,12}",str(value.get("pin_code",""))):
-            raise ValueError("Staff PIN must contain 4–12 digits.")
+            raise ValueError("Staff PIN must contain 4Ã¢â‚¬â€œ12 digits.")
 
 
 def exchange(db, tenant, device, body):

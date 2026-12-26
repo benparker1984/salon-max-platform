@@ -1278,7 +1278,7 @@ class TransactionHistoryDialog(QDialog):
 
         self.load_rows()
         layout.removeWidget(close_button)
-        layout.addWidget(QLabel("Staff activity — internal only"))
+        layout.addWidget(QLabel("Staff activity â€” internal only"))
         from . import staff_audit
         with repo.connection() as db:staff_audit.install(db)
         events=repo.fetch_all('select * from local_customer_staff_audit where customer_local_id=? or customer_public_id=(select cloud_public_id from customers where id=?) order by occurred_at desc limit 100',(customer_id,customer_id))
@@ -3628,7 +3628,7 @@ class CustomerScanDialog(QDialog):
         layout.addWidget(self.status)
         self.input = QLineEdit()
         self.input.setMaxLength(1000)
-        self.input.setPlaceholderText("Ready to scan…")
+        self.input.setPlaceholderText("Ready to scanâ€¦")
         self.input.returnPressed.connect(self.scan)
         layout.addWidget(self.input)
         row = QHBoxLayout()
@@ -3667,7 +3667,7 @@ class CustomerScanDialog(QDialog):
             return
         self.input.setEnabled(False)
         self.lookup.setEnabled(False)
-        self.status.setText("Checking customer card…")
+        self.status.setText("Checking customer cardâ€¦")
         self.future = self.pool.submit(resolve_card, self.repo, raw, fetch_customer_state)
 
     def poll(self):
@@ -5782,9 +5782,9 @@ class NativeTillWindow(QMainWindow):
                     count=len(imported['held_customer_ids'])
                     self.statusBar().showMessage(f"Auto-sync working. {count} customer balance(s) protected by a pending session authorisation; review pending authorisations.")
                 if self.repo.table_exists("local_profile_outbox") and self.repo.fetch_one("select count(*) from local_profile_outbox")[0]:
-                    self.statusBar().showMessage("Customer detail edits are waiting to sync — check the connection or resolve the sync warning.")
+                    self.statusBar().showMessage("Customer detail edits are waiting to sync â€” check the connection or resolve the sync warning.")
         except Exception:
-            self.statusBar().showMessage("Sync needs attention — local changes are retained; cloud data may be out of date.")
+            self.statusBar().showMessage("Sync needs attention â€” local changes are retained; cloud data may be out of date.")
         def sync_in_background():
             settings = self.repo.sync_settings()
             if int(settings.get("sync_stub_enabled") or 0) == 1:
@@ -5799,6 +5799,8 @@ class NativeTillWindow(QMainWindow):
                 raise ValueError("Reconcile the unlinked customer records before loading this replacement till.")
             register_local_customers(self.repo)
             process_sync_push_http(self.repo)
+            from . import redemptions
+            redemptions.reconcile_pending(self.repo)
             imported = fetch_customer_state(self.repo)
             shared_state.sync(self.repo)
             return imported,fetch_cloud_licence_lease(self.repo),fetch_cloud_device_config(self.repo)
