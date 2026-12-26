@@ -15,6 +15,7 @@
  const metric=$('.report-metric'),site=$('.report-site'),chart=$('.report-chart'),overview=$('.report-overview');
  if([...metric.options].some(o=>o.value===params.get('graph_metric')))metric.value=params.get('graph_metric');
  if([...site.options].some(o=>o.value===params.get('graph_site')))site.value=params.get('graph_site');
+ const pounds=v=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v/100);
  const number=v=>metric.value==='transactions'?Math.round(v).toLocaleString('en-GB'):new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v/100);
  function url(day){const u=new URL(location.href);u.searchParams.set('selected_day',iso(day));u.searchParams.set('graph_from',iso(start));u.searchParams.set('graph_to',iso(end));u.searchParams.set('graph_metric',metric.value);u.searchParams.set('graph_site',site.value);return u;}
  function aggregate(){const map=new Map();for(const r of data.rows){if(site.value&&r.site!==site.value)continue;const n=index(r.day);if(n>today)continue;const row=map.get(n)||{value:0,count:0};row.value+=r[metric.value];row.count+=r.transactions;map.set(n,row);}daily=[];for(let n=minimum;n<=today;n++)daily.push({day:n,...(map.get(n)||{value:0,count:0})});}
@@ -27,7 +28,19 @@
   for(let day=1;day<=count;day++){const n=Math.floor(Date.UTC(focusYear,focusMonth,day)/dayms);if(n>today)break;const a=document.createElement('a');a.href=url(n);a.textContent=day;const small=document.createElement('small');small.textContent=new Date(n*dayms).toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'});a.append(small);a.setAttribute('aria-label','Open transactions for '+fmt(n));if(n===selected)a.setAttribute('aria-current','date');days.append(a);}
  }
  function path(rows,x,y){return rows.map((r,i)=>(i?'L':'M')+x(r.day).toFixed(2)+','+y(r.value).toFixed(2)).join(' ');}
- function point(n){n=Math.max(start,Math.min(end,n));selected=n;const row=daily[n-minimum]||{value:0,count:0};const text=fmt(n)+' · '+number(row.value)+' · '+row.count+' transactions';$('.report-point').textContent=text;$('.report-open-day').href=url(n);$('.report-open-day').textContent='Open '+fmt(n)+' transactions ↓';$('.report-tooltip').textContent=text;}
+ function daySummary(n){
+  const r=data.daily.find(r=>r.day===iso(n)&&r.site===(site.value||'*'))||{sales:0,cash:0,card:0,customers:0,transactions:0,walkins:0,course_visits:0,course_customers:0};
+  $('.report-day-title').textContent=fmt(n)+' · at a glance';$('.report-day-revenue').textContent=pounds(r.sales);
+  const pieces=[{name:'Cash',value:r.cash,color:'#0f766e'},{name:'Card',value:r.card,color:'#4f46e5'},{name:'Other methods',value:r.sales-r.cash-r.card,color:'#ef730b'}];
+  const total=pieces.reduce((sum,p)=>sum+Math.max(0,p.value),0);let cursor=0;
+  const stops=pieces.map(p=>{const begin=cursor;cursor+=total?Math.max(0,p.value)/total*100:0;return `${p.color} ${begin}% ${cursor}%`;});
+  $('.report-donut').style.background=total?'conic-gradient('+stops.join(',')+')':'#dce6ec';
+  $('.report-donut').setAttribute('aria-label',fmt(n)+': revenue '+pounds(r.sales)+', cash '+pounds(r.cash)+', card '+pounds(r.card));
+  $('.report-payment-legend').innerHTML=pieces.map(p=>`<span><i style="background:${p.color}"></i>${p.name}: <b>${pounds(p.value)}</b></span>`).join('');
+  $('.report-day-cards').innerHTML=`<div><strong>${r.customers}</strong><span>Customers served</span></div><div><strong>${r.transactions}</strong><span>Completed transactions</span></div><div><strong>${r.course_visits}</strong><span>Used existing course · visits</span></div><div><strong>${r.course_customers}</strong><span>Customers using course minutes</span></div>`;
+  $('.report-day-caption').textContent='Identified customers are counted once for this day and selected site. '+r.walkins+' transactions have no linked customer account. Existing-course visits use recorded course-minute payments, not simply a zero price.'+(pieces.some(p=>p.value<0)?' Net revenue includes negative amounts; the doughnut shows positive portions only.':'');
+ }
+ function point(n){n=Math.max(start,Math.min(end,n));selected=n;const row=daily[n-minimum]||{value:0,count:0};const text=fmt(n)+' · '+number(row.value)+' · '+row.count+' transactions';$('.report-point').textContent=text;$('.report-open-day').href=url(n);$('.report-open-day').textContent='Open '+fmt(n)+' transactions ↓';$('.report-tooltip').textContent=text;daySummary(n);}
  function draw(){
   aggregate();const rows=daily.filter(r=>r.day>=start&&r.day<=end),total=rows.reduce((s,r)=>s+r.value,0),count=rows.reduce((s,r)=>s+r.count,0),high=Math.max(metric.value==='transactions'?1:100,...rows.map(r=>r.value)),low=Math.min(0,...rows.map(r=>r.value)),span=high-low||1;
   const width=Math.max(360,Math.round(chart.getBoundingClientRect().width));chart.setAttribute('viewBox',`0 0 ${width} 310`);
