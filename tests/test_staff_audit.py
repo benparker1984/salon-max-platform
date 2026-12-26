@@ -37,7 +37,7 @@ def test_private_audit_is_tenant_scoped_and_absent_from_customer_app(platform,ha
     events=[r for r in response.json['data']['staff_audit'] if r['customer_id']==h['cid']]
     assert {r['action'] for r in events}=={'QR issued','App account linked'}
     assert all(r['staff_name']==marker for r in events)
-    for route in ['','customer/history']:
+    for route in ['', 'customer/history', 'customer/top-up', 'customer/information/support', 'customer/information/privacy']:
         page=h['client'].get('/salon/'+h['salon']['business']+'/'+route)
         assert page.status_code==200 and marker not in page.text
         assert all(private not in page.text for private in ('Staff activity', 'Served by', 'QR issued', 'App account linked', 'staff_audit', 'actor_id', 'staff_name_snapshot'))
