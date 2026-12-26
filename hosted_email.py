@@ -85,18 +85,29 @@ def till_report():
 
 
 def daily(tenant,day):
-    import cloud_office
+    # Report-only projection: no UI rendering, request context, logos or local settings writes.
+    import sqlite3
     import turnover_reports
-    memory,*_=cloud_office.projection(p.get_platform_db(),tenant)
+    memory=sqlite3.connect(':memory:');memory.row_factory=sqlite3.Row
+    memory.executescript('create table sites(id text,name text);create table transactions(created_at text,site_id text,customer_id text,status text,total_amount real,payment_method text,transaction_type text,notes text);')
+    customers=p.platform_query_all('select customer_public_id,customer_number from cloud_customers where business_account_public_id=?',(tenant,))
+    known={r['customer_public_id'] for r in customers};numbers={}
+    for row in customers:numbers.setdefault(row['customer_number'],[]).append(row['customer_public_id'])
     try:
+        for event in p.platform_query_all("select payload_json,occurred_at from cloud_sync_events where business_account_public_id=? and event_type='transaction.completed'",(tenant,)):
+            payload=json.loads(event['payload_json']);customer=payload.get('customer_public_id')
+            if not customer and payload.get('customer_number'):
+                matches=numbers.get(str(payload['customer_number']),[]);customer=matches[0] if len(matches)==1 else None
+            elif not customer:customer=p.make_cloud_customer_public_id(tenant,payload.get('customer_id'))
+            memory.execute("insert into transactions values(?,?,?,'completed',?,?,?,?)",
+                (event['occurred_at'],'',customer if customer in known else None,float(payload.get('total_amount') or 0),payload.get('payment_method','unknown'),payload.get('transaction_type','sale'),payload.get('notes','')))
         totals=next((r for r in turnover_reports.series(memory)['daily'] if r['day']==day.isoformat() and r['site']=='*'),{})
         body='\n'.join(['Daily management summary for '+day.isoformat(),
             'Revenue: GBP %.2f'%(totals.get('sales',0)/100),'Cash: GBP %.2f'%(totals.get('cash',0)/100),
             'Card: GBP %.2f'%(totals.get('card',0)/100),'Customers served: '+str(totals.get('customers',0)),
             'Existing-course visits: '+str(totals.get('course_visits',0)),'Completed transactions: '+str(totals.get('transactions',0)),
             '', 'Cloud report: activity received through the last successful till sync.'])
-    finally:
-        g.pop('cloud_office_db',None);memory.close()
+    finally:memory.close()
     return management(tenant,'Daily Summary - '+day.isoformat(),body,'daily:'+day.isoformat())
 
 

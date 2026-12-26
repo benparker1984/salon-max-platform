@@ -64,6 +64,8 @@ def test_device_email_cannot_choose_recipients(platform,tenant,office,monkeypatc
 
 def test_daily_worker_projection_has_no_global_database_override(platform,tenant,office,monkeypatch):
     import hosted_email,email_delivery
+    import cloud_office
+    monkeypatch.setattr(cloud_office,'projection',lambda *a: (_ for _ in ()).throw(RuntimeError('UI requires request')))
     app,p=platform;sent=[];original=p.get_db
     monkeypatch.setattr(email_delivery,'enabled',lambda:True)
     monkeypatch.setattr(email_delivery,'send',lambda to,subject,body,**kw:sent.append(body) or 'fixture')
