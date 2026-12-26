@@ -120,7 +120,7 @@ def campaigns(tenant):
             if channel=='email':db.execute('insert into approved_email_campaigns values(?,?)',(message_id,tenant))
             if segment!='all':db.execute('insert into web_marketing_audiences values(?,?,?,?,?)',(message_id,tenant,segment,days,low))
         db.commit()
-        return redirect(url_for("marketing.campaigns", tenant=tenant), code=303)
+        return redirect(url_for("marketing.campaigns", tenant=tenant, customer_id=target, audience=segment, days=days, low=low), code=303)
     counts = p.platform_query_all("""
         select channel,status,count(*) as total from web_marketing_outbox
         where tenant=? group by channel,status order by channel,status

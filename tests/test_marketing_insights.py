@@ -183,7 +183,8 @@ def test_campaign_can_be_restricted_to_one_customer_without_cross_tenant_access(
     assert b'1 eligible email recipients' in preview.data
     assert d['owner'].get(path+'?customer_id='+d['ids']['ForeignCanary']).status_code==404
     data=dict(csrf='insights-test',audience='all',channel='email',subject='Single disposable test',body='Synthetic only',customer_id=target)
-    assert d['owner'].post(path,data=data).status_code==303
+    result=d['owner'].post(path,data=data)
+    assert result.status_code==303 and ('customer_id='+target) in result.location
     with app.app_context():
         rows=p.platform_query_all('select customer_id,destination from web_marketing_outbox where tenant=?',(d['business'],))
         assert len(rows)==1 and rows[0]['customer_id']==target and rows[0]['destination']=='lapsed@example.test'
