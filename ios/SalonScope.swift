@@ -1,6 +1,14 @@
 import Foundation
 
 enum SalonScope {
+    static func courseNotificationURL(_ data: [String: String]) -> URL? {
+        guard let tenant = data["tenant"], validCode(tenant),
+              let path = data["path"], path == "/salon/\(tenant)/customer/history",
+              let url = URL(string: "https://www.salonmax.co.uk" + path),
+              allows(url, tenant: tenant) else { return nil }
+        return url
+    }
+
     static func scannedURL(_ value: String, tenant: String?) -> URL? {
         guard value.count <= 2048, let url = URL(string: value),
               let code = entryCode(url) ?? linkCode(url), tenant == nil || tenant == code else { return nil }

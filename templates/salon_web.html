@@ -305,6 +305,7 @@
 </form>
 </details>
 </div>
+<p><a href="{{ url_for('course_notifications.preferences',tenant=tenant) }}">Course-use notifications</a></p>
 <a href="{{ url_for('marketing.preferences', tenant=tenant) }}">Marketing preferences</a>
 <p><a href="{{ url_for('salon.delete_customer_account',tenant=tenant) }}">Delete online account</a></p>
 {% if request.args.get('checkout') == 'returned' %}<p>Payment confirmation may take a moment. Refresh to check your minutes.</p>{% endif %}
@@ -364,6 +365,17 @@
 {% if account.role == 'owner' %}<p><a href="{{ url_for('checkout.manage', tenant=tenant) }}">Manage packages</a></p><p><a href="{{ url_for('marketing.campaigns', tenant=tenant) }}">Marketing and outbox</a></p>{% endif %}
 {% endif %}
 <form method="post" action="{{ url_for('salon.logout', tenant=tenant) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button></form>
+{% elif mode == 'course-notifications' %}
+<h2>Course-use notifications</h2><p>Get an account alert when course minutes are confirmed as used. These alerts are separate from marketing emails and SMS. The time shown is the recorded course deduction time, not the bed-start time. Offline tills may report later.</p>
+{% if push_test_mode %}<p>This feature is currently limited to approved test accounts.</p>{% endif %}
+<p>Status: {{ 'Enabled' if push_enabled else 'Off' }} · {{ push_devices }} registered device(s).</p>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="disable"><button>Turn off course-use notifications</button></form>
+<button type="button" id="enable-course-push" disabled>Enable course-use notifications on this iPhone</button>
+<p id="course-push-message" role="status">Use the new Salon Max TestFlight build to enable iPhone notifications. You can turn them off here or in iPhone Settings.</p>
+<script>
+(()=>{const button=document.getElementById('enable-course-push');if(window.webkit?.messageHandlers?.courseNotifications){button.disabled=false;button.addEventListener('click',()=>{document.getElementById('course-push-message').textContent='Checking iPhone notification permission…';window.webkit.messageHandlers.courseNotifications.postMessage({action:'enable'});});}})();
+</script>
+<a href="{{ url_for('salon.dashboard',tenant=tenant) }}">Back to your account</a>
 {% elif mode == 'preferences' %}
 <h2>Marketing preferences</h2>
 <form method="post">

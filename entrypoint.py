@@ -18,6 +18,7 @@ import backoffice
 import checkout
 import marketing
 import hosted_email
+import course_notifications
 import customer_profiles
 import updates
 import database_backup
@@ -45,6 +46,7 @@ app.add_template_global(backoffice.office_url)
 app.register_blueprint(checkout.bp)
 app.register_blueprint(marketing.bp)
 app.register_blueprint(hosted_email.bp)
+app.register_blueprint(course_notifications.bp)
 app.register_blueprint(customer_profiles.bp)
 app.register_blueprint(updates.bp)
 app.register_blueprint(database_backup.bp)
@@ -90,6 +92,7 @@ def initialise():
             checkout.init_schema()
             marketing.init_schema()
             hosted_email.init_schema()
+            course_notifications.init_schema()
             updates.init_schema()
             replication.init_schema()
             customer_privacy.init_schema()

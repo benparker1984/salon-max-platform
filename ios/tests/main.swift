@@ -60,3 +60,10 @@ assert(navigation.load(url(link), scan: 2) == url(link))
 assert(navigation.load(url(link), scan: 2) == nil)
 let nextLink = link.replacingOccurrences(of: String(repeating: "a", count: 43), with: String(repeating: "b", count: 43))
 assert(navigation.load(url(nextLink), scan: 3) == url(nextLink))
+
+assert(SalonScope.courseNotificationURL(["tenant":"business_a","path":"/salon/business_a/customer/history"]) == url(root+"/salon/business_a/customer/history"))
+for path in ["/salon/business_b/customer/history", "https://evil.test/", "/platform", "/salon/business_a/customer/history?next=other", "/salon/business_a/customer/%2f../history"] {
+    assert(SalonScope.courseNotificationURL(["tenant":"business_a","path":path]) == nil)
+}
+assert(SalonScope.courseNotificationURL(["tenant":"../business_b","path":"/salon/../business_b/customer/history"]) == nil)
+print("Course notification targets: account history only; cross-salon and injected URLs rejected")

@@ -1081,6 +1081,8 @@ def tanning_history(tenant, customer_id):
 @bp.post("/salon/<tenant>/logout")
 def logout(tenant):
     verify_csrf()
+    from course_notifications import logout_current
+    logout_current(tenant)
     clear_customer_session()
     return redirect(url_for("salon.customer_login", tenant=tenant), code=303)
 

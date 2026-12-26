@@ -25,7 +25,7 @@ PATHS={'dashboard':'','settings':'business-settings','sunbeds':'sunbed-settings'
 LINKS={'dashboard':'','business_settings':'business-settings','update_business_settings':'business-settings/update',
  'sunbed_settings':'sunbed-settings','update_sunbed_settings':'sunbed-settings/{sunbed_id}/update',
  'reset_sunbed_retube':'sunbed-settings/{sunbed_id}/reset-retube','customers':'customers',
- 'customer_detail':'customers/{customer_id}','customer_edit_details':'customers/{customer_id}/details',
+ 'customer_detail':'customers/{customer_id}','course_notification_test':'customers/{customer_id}/course-notification-test','customer_edit_details':'customers/{customer_id}/details',
  'set_customer_archived':'customers/{customer_id}/archive','customer_topup_minutes':'customers/{customer_id}/topup-minutes',
  'create_customer':'customers/create','import_ivy_customers':'customers/import-ivy','staff':'staff',
  'save_staff':'staff/{staff_id}','pricing':'pricing','update_pricing':'pricing/update','packages':'packages',
@@ -98,6 +98,14 @@ def install_helpers():
             customer=context.get('customer')
             if customer and customer['cloud_public_id']:
                 context['marketing_preferences']=p.platform_query_all('select channel,destination,granted,updated_at from web_marketing_consent where tenant=? and customer_id=? order by channel',(scope['tenant'],customer['cloud_public_id']))
+                import course_notifications
+                cid=customer['cloud_public_id'];tenant=scope['tenant']
+                context['course_push_ready']=course_notifications.configured()
+                context['course_push_enabled']=p.platform_query_one('select enabled from course_push_settings where tenant=? and customer_id=?',(tenant,cid))
+                context['course_push_devices']=p.platform_query_one('select count(*) as n from course_push_devices where tenant=? and customer_id=?',(tenant,cid))['n']
+                context['course_push_test_allowed']=(customer['account_number']=='1004' and customer['first_name']=='TILLQR' and customer['last_name']=='DISPOSABLE')
+                context['course_push_history']=p.platform_query_all('select j.body,j.created_at,d.status from course_push_jobs j left join course_push_deliveries d on d.job_id=j.job_id where j.tenant=? and j.customer_id=? order by j.created_at desc limit 10',(tenant,cid))
+
         if name=='business_settings.html':
             import email_delivery
             context['hosted_email_ready']=email_delivery.enabled()
@@ -353,7 +361,16 @@ def mutate(db,scope,path):
             _,lid,action=path.split('/');cid=public_id(db,tenant,'customers',lid);destination='customers/'+lid;details={'customer_id':cid}
             row=db.execute('select * from cloud_customers where business_account_public_id=? and customer_public_id=?',(tenant,cid)).fetchone()
             if not row or erased(db,tenant,cid):abort(409,'This customer account has been erased.')
-            if action=='details':customer_profiles.save_profile(db,tenant,cid,{k:form.get(k,'') for k in customer_profiles.LIMITS},expected=row['profile_synced_at'])
+            if action=='course-notification-test':
+                import course_notifications
+                from datetime import datetime,timezone
+                if (row['account_number'],row['first_name'],row['last_name'])!=('1004','TILLQR','DISPOSABLE') or form.get('confirm_disposable')!='yes':abort(403)
+                if not course_notifications.configured():raise ValueError('Apple push credentials must be configured before testing a real notification.')
+                if not db.execute('select 1 from course_push_devices where tenant=? and customer_id=?',(tenant,cid)).fetchone():raise ValueError('Enable course-use notifications on the disposable account in the new TestFlight build first.')
+                db.execute('insert into course_push_tests values(?,?) on conflict do nothing',(tenant,cid));db.commit()
+                queued=course_notifications.enqueue(tenant,cid,'test:'+operation,9,datetime.now(timezone.utc).isoformat(),True)
+                notice='Test notification queued. No sale or minute deduction was created.' if queued else 'Enable course-use notifications on the disposable account first.'
+            elif action=='details':customer_profiles.save_profile(db,tenant,cid,{k:form.get(k,'') for k in customer_profiles.LIMITS},expected=row['profile_synced_at'])
             elif action=='archive':
                 status={'archive':'archived','restore':'active'}.get(form.get('action'))
                 if not status:abort(400)
@@ -428,7 +445,7 @@ def mutate(db,scope,path):
             if details.get('archived_delete'):notice='Staff personal details removed. An anonymous archived reference remains for financial history across connected tills.'
     except (ValueError,KeyError,TypeError,OverflowError) as error:
         db.rollback();abort(409,str(error))
-    if details.get('customer_id'):
+    if details.get('customer_id') and not path.endswith('/course-notification-test'):
         import staff_audit
         action={'create':'Customer created','details':'Customer details corrected','archive':'Customer status changed','topup-minutes':'Minutes adjusted'}.get(path.split('/')[-1],'Customer updated')
         staff_audit.record(db,tenant,'office:'+operation,details['customer_id'],action,scope['account']['account_id'],'Back office')

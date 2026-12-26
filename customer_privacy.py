@@ -88,6 +88,11 @@ def filter_incoming(db,tenant,payload):
 
 
 def remove_online_data(db,tenant,customer_id):
+    if db.execute("select * from pragma_table_info('course_push_settings')").fetchone():
+        db.execute('delete from course_push_deliveries where job_id in (select job_id from course_push_jobs where tenant=? and customer_id=?)',(tenant,customer_id))
+        for table in ('course_push_devices','course_push_jobs','course_push_settings','course_push_tests'):
+            db.execute('delete from '+table+' where tenant=? and customer_id=?',(tenant,customer_id))
+
     if db.execute("select * from pragma_table_info('staff_customer_links')").fetchone():
         db.execute('delete from staff_customer_links where tenant=? and customer_id=?', (tenant, customer_id))
     if db.execute("select * from pragma_table_info('backoffice_relay_jobs')").fetchone():

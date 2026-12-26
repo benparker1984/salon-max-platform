@@ -3,6 +3,7 @@ import WebKit
 
 @main
 struct SalonMaxApp: App {
+    @UIApplicationDelegateAdaptor(CourseNotificationDelegate.self) var notificationDelegate
     var body: some Scene { WindowGroup { PortalView() } }
 }
 
@@ -13,6 +14,8 @@ struct PortalView: View {
     @State private var bindingSalon = false
     @State private var showScanner = false
     @State private var pendingLinkURL: URL?
+    @ObservedObject private var courseNotifications = CourseNotifications.shared
+    @State private var notificationDestination: URL?
     @State private var qrNavigation = 0
     @State private var linkMessage = false
     @State private var loading = true
@@ -60,6 +63,13 @@ struct PortalView: View {
                         .background(Color(.systemBackground))
                 }
                 }
+            }
+            .onReceive(courseNotifications.$destination) { destination in
+                guard let target = destination, !salonCode.isEmpty,
+                      target.path == "/salon/\(salonCode)/customer/history",
+                      SalonScope.allows(target, tenant: salonCode) else { return }
+                notificationDestination = target
+                qrNavigation += 1
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !salonCode.isEmpty && loading { ProgressView("Connecting to your salon…").padding(8) }
@@ -134,6 +144,7 @@ struct PortalView: View {
         } catch { setupError = "Unable to check your salon. Check your connection and try again." }
     }
     private var portalURL: URL {
+        if let target = notificationDestination, target.path == "/salon/\(salonCode)/customer/history" { return target }
         if let link = pendingLinkURL, SalonScope.linkCode(link) == salonCode { return link }
         let root = URL(string: "https://www.salonmax.co.uk/salon/")!
         return salonCode.isEmpty ? root.appendingPathComponent("create-account") : root.appendingPathComponent(salonCode).appendingPathComponent("customer")
@@ -152,11 +163,13 @@ struct PortalWebView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView()
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController.add(context.coordinator, name: "courseNotifications")
+        let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         context.coordinator.navigation = PortalNavigation(target: url, scan: qrNavigation)
-        view.load(URLRequest(url: url))
+        CourseNotifications.shared.prepare(view) { view.load(URLRequest(url: url)) }
         return view
     }
     func updateUIView(_ view: WKWebView, context: Context) {
@@ -173,17 +186,28 @@ struct PortalWebView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         var parent: PortalWebView
         var navigation = PortalNavigation()
         var refresh = 0
         var back = 0
         init(_ parent: PortalWebView) { self.parent = parent }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "courseNotifications", message.frameInfo.isMainFrame,
+                  message.frameInfo.securityOrigin.protocol == "https",
+                  message.frameInfo.securityOrigin.host == "www.salonmax.co.uk",
+                  let body = message.body as? [String: String], body["action"] == "enable",
+                  let view = message.webView, let url = view.url,
+                  url.path.hasSuffix("/customer/notifications") else { return }
+            CourseNotifications.shared.enable(in: view)
+        }
+
         func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             parent.loading = true; parent.failed = false
         }
         func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
             parent.loading = false; parent.failed = false; parent.canGoBack = view.canGoBack
+            CourseNotifications.shared.didFinish(view)
             if let path = view.url?.path,
                path.contains("/customer/deletion-status/") || path.hasSuffix("/customer/information/account-deleted") {
                 view.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),

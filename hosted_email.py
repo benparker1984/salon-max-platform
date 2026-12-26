@@ -118,6 +118,9 @@ def tick():
     db.execute("update office_email_deliveries set status='needs_review' where status='sending' and created_at<?",(cutoff,))
     db.execute("update web_marketing_outbox set status='needs_review' where status='sending' and attempted_at<?",(cutoff,))
     db.commit()
+    import course_notifications
+    course_notifications.dispatch()
+    if not email_delivery.enabled():return
     marketing.dispatch(25,approved_only=True)
     now=datetime.now(timezone.utc).astimezone(ZoneInfo('Europe/London'))
     day=now.date()-timedelta(days=1)
@@ -164,7 +167,9 @@ def install(app):
     @app.before_request
     def start_worker():
         nonlocal started
-        if started or app.testing or not email_delivery.enabled():return
+        if started or app.testing:return
+        import course_notifications
+        if not email_delivery.enabled() and not course_notifications.configured():return
         with guard:
             if started:return
             started=True
