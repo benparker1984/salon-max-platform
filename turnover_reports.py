@@ -79,6 +79,18 @@ def day_log(db,selected_day,site=''):
         left join staff_users v on v.id=ts.closed_by_user_id
         where datetime(ts.opened_at)<datetime(?) and (ts.closed_at is null or datetime(ts.closed_at)>=datetime(?))"""+
         (' and ts.site_id=?' if site else '')+' order by ts.opened_at',[end,start]+([site] if site else [])).fetchall()
+    # Calendar anniversary, clamped to 28 February when the previous year has no leap day.
+    try:last_year=day.replace(year=day.year-1)
+    except ValueError:last_year=day.replace(year=day.year-1,day=28)
+    comparisons=[]
+    for label,target in [('Selected day',day),('Same day last week',day-timedelta(days=7)),('Same date last year',last_year)]:
+        result=db.execute("""select count(*) as transactions,count(distinct customer_id) as customers,
+            coalesce(sum(total_amount),0) as revenue,
+            coalesce(sum(case when transaction_type='tanning_sale' and (payment_method='package_minutes'
+                or notes like '%Used % account mins%') then 1 else 0 end),0) as course_visits
+            from transactions where status='completed' and date(created_at)=?"""+
+            (' and site_id=?' if site else ''),[target.isoformat()]+([site] if site else [])).fetchone()
+        comparisons.append(dict(label=label,day=target.isoformat(),**dict(result)))
     return dict(day=day.isoformat(),previous_day=(day-timedelta(days=1)).isoformat(),next_day=(day+timedelta(days=1)).isoformat(),rows=records,groups=groups,site=site,site_name=site_row['name'] if site_row else ('Selected site unavailable' if site else 'All sites'),
         total=round(sum(r['total_amount'] for r in completed),2),completed=len(completed),other_statuses=len(records)-len(completed),
-        customers=len({r['customer_id'] for r in completed if r['customer_record_id'] is not None}),shifts=[dict(r) for r in shifts])
+        comparisons=comparisons,customers=len({r['customer_id'] for r in completed if r['customer_record_id'] is not None}),shifts=[dict(r) for r in shifts])

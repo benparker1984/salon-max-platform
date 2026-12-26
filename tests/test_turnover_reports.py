@@ -82,3 +82,29 @@ def test_day_log_customer_links_and_receipt_details_are_tenant_scoped(platform,s
     assert b['owner'].get(path).status_code in (302,303,403)
     assert 'PRIVATE_1_' not in page.text and 'Chronological till log' in page.text
     assert a['customer'].get(path).status_code in (302,303,403)
+
+
+def test_day_comparisons_dates_totals_sites_and_leap_year():
+    from pathlib import Path
+    from turnover_reports import day_log
+    db=sqlite3.connect(':memory:');db.row_factory=sqlite3.Row
+    db.executescript((Path(__file__).resolve().parents[1]/'schema.sql').read_text(encoding='utf-8'))
+    db.execute('alter table transactions add column staff_name_snapshot text')
+    rows=[('2026-12-26',1,5,'cash','retail_sale',1,'completed',''),
+          ('2026-12-26',1,0,'package_minutes','tanning_sale',1,'completed',''),
+          ('2026-12-19',1,3,'card','retail_sale',1,'completed',''),
+          ('2026-12-19',1,0,'cash','tanning_sale',1,'completed','Used 6 account mins'),
+          ('2025-12-26',1,7,'cash','retail_sale',1,'completed',''),
+          ('2025-12-26',1,8,'card','retail_sale',2,'completed',''),
+          ('2025-12-26',1,99,'cash','retail_sale',3,'void',''),
+          ('2026-12-26',2,100,'cash','retail_sale',4,'completed',''),
+          ('2023-02-28',1,9,'card','retail_sale',1,'completed','')]
+    for i,(day,site,total,payment,kind,customer,status,notes) in enumerate(rows):
+        db.execute("insert into transactions(transaction_number,created_at,site_id,total_amount,payment_method,transaction_type,customer_id,status,notes) values(?,?,?,?,?,?,?,?,?)",(str(i),day+' 12:00:00',site,total,payment,kind,customer,status,notes))
+    result=day_log(db,'2026-12-26','1')['comparisons']
+    assert [r['day'] for r in result]==['2026-12-26','2026-12-19','2025-12-26']
+    assert [(r['revenue'],r['customers'],r['course_visits']) for r in result]==[(5,1,1),(3,1,1),(15,2,0)]
+    assert day_log(db,'2026-12-26')['comparisons'][0]['revenue']==105
+    leap=day_log(db,'2024-02-29','1')['comparisons']
+    assert leap[2]['day']=='2023-02-28' and leap[2]['revenue']==9
+    assert leap[0]['transactions']==0 and leap[0]['revenue']==0
