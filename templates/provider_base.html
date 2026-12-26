@@ -241,7 +241,7 @@
                 <a class="button" href="{{ url_for('salonmax_platform_logout') }}">Sign out of owners platform</a>
             </div>
         </div>
-        <nav class="nav">
+        <nav class="nav"><a href="{{ url_for('room_library.moderate') }}">Image library review</a>
             <a class="primary" href="{{ url_for('salonmax_owner_console') }}">Business Accounts</a>
             <a href="{{ url_for('salonmax_onboard_business') }}">Onboard New Salon</a>
             <a href="{{ url_for('salonmax_owner_queries') }}">Queries</a>

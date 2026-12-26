@@ -31,6 +31,7 @@ import customer_cards
 import customer_onboarding
 import staff_audit
 import app_reports
+import room_library
 import customer_linking
 import stripe_connect
 from commercial import bp as commercial_bp
@@ -54,6 +55,7 @@ app.register_blueprint(customer_branding.bp)
 app.register_blueprint(marketing_insights.bp)
 app.register_blueprint(customer_cards.bp)
 app.register_blueprint(app_reports.bp)
+app.register_blueprint(room_library.bp)
 app.register_blueprint(customer_onboarding.bp)
 app.register_blueprint(customer_linking.bp)
 app.register_blueprint(stripe_connect.bp)
@@ -89,6 +91,7 @@ def initialise():
             replication.init_schema()
             customer_privacy.init_schema()
             customer_cards.init_schema()
+            room_library.init_schema()
             customer_linking.init_schema()
             staff_audit.init_schema()
             stripe_connect.init_schema()

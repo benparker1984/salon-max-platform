@@ -19,6 +19,9 @@ def install(app,get_db):
         tenant=row[0] if row else ''
         token=session.setdefault('unified_settings_csrf',secrets.token_urlsafe(32))
         values={'salon_tenant':tenant,'unified_settings_csrf':token}
+        if request.endpoint=='sunbed_settings':
+            from room_library_client import entries
+            values['room_library_entries']=entries(get_db())
         if request.endpoint=='reports':
             try:
                 import json
@@ -103,15 +106,32 @@ def install(app,get_db):
         def bed_save(sunbed_id):
             import bed_images,io
             from werkzeug.datastructures import FileStorage
+            from room_library_client import entries,enqueue,flush
+            expected=session.get('unified_settings_csrf','')
+            if not expected or not hmac.compare_digest(expected,request.form.get('unified_csrf','')):abort(400,'Refresh Sunbed Settings before saving.')
             files=MultiDict(request.files);upload=files.get('customer_display_image_file')
             choice=request.form.get('room_image_choice','keep')
+            manufacturer=request.form.get('manufacturer','').strip();model=request.form.get('model','').strip()
+            share=request.form.get('share_room_photo')=='1';rights=request.form.get('room_photo_rights')=='1'
             try:
+                if share and (not rights or not(upload and upload.filename)):raise ValueError('Choose a photo and confirm permission before sharing.')
+                if choice.startswith('library:'):
+                    entry=next((r for r in entries(get_db()) if r['id']==choice),None)
+                    if not entry or (entry['manufacturer'],entry['model'])!=(manufacturer,model):raise ValueError('Choose a picture matching the selected manufacturer and model.')
+                    db=get_db();db.execute('insert or ignore into sunbed_model_catalogue(manufacturer,model,is_active) values(?,?,1)',(manufacturer,model));db.commit()
                 data=bed_images.library_image(choice) if choice not in ('keep','clear') else None
-                if upload and upload.filename:data=bed_images.prepare(upload.read(bed_images.UPLOAD_LIMIT+1))
+                uploaded_data=None
+                if upload and upload.filename:
+                    if not manufacturer or not model:raise ValueError('Choose a manufacturer and model before uploading a library picture.')
+                    uploaded_data=bed_images.prepare(upload.read(bed_images.UPLOAD_LIMIT+1));data=uploaded_data
                 if data:files['customer_display_image_file']=FileStorage(stream=io.BytesIO(data),filename='room.webp',content_type='image/webp')
             except ValueError as error:abort(400,str(error))
             request.files=files
             response=original_bed_save(sunbed_id)
+            if response.status_code<400 and uploaded_data:
+                enqueue(get_db(),uploaded_data,manufacturer,model,share,rights)
+                try:flush(get_db())
+                except Exception:pass
             if choice=='clear' and not (upload and upload.filename):
                 db=get_db();db.execute("update sunbeds set customer_display_image_path='',default_catalogue_image_file='' where id=?",(sunbed_id,));db.commit()
             return response

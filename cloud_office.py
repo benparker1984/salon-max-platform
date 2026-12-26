@@ -91,6 +91,9 @@ def install_helpers():
     def scoped_render(name,**context):
         if not g.get('cloud_office_scope'):return original_render(name,**context)
         scope=g.cloud_office_scope
+        if name=='sunbed_settings.html':
+            import room_library
+            context['room_library_entries']=room_library.entries(p.get_platform_db(),scope['tenant'])
         if name=='reports.html':
             import app_reports
             context['app_report']=app_reports.snapshot(p.get_platform_db(),scope['tenant'],request.args)
@@ -454,8 +457,14 @@ def save_shared(db,scope,path,form,operation):
         import bed_images
         choice=form.get('room_image_choice','keep')
         if choice=='clear':after.update(bed_image_asset='',catalogue_asset='',catalogue_name='')
-        elif choice!='keep':after['bed_image_asset']=replication.store_asset(db,tenant,bed_images.library_image(choice))
-        if upload and upload.filename:after['bed_image_asset']=replication.store_asset(db,tenant,bed_images.prepare(upload.read(bed_images.UPLOAD_LIMIT+1)))
+        elif choice!='keep':
+            import room_library
+            after['bed_image_asset']=replication.store_asset(db,tenant,room_library.content(db,tenant,choice,after['manufacturer'],after['model']))
+        if upload and upload.filename:
+            import room_library
+            data=bed_images.prepare(upload.read(bed_images.UPLOAD_LIMIT+1))
+            room_library.upload(db,tenant,data,after['manufacturer'],after['model'],form.get('share_room_photo')=='1',form.get('room_photo_rights')=='1')
+            after['bed_image_asset']=replication.store_asset(db,tenant,data)
     else:
         fields=replication.shared.FIELDS[kind]
         for field in fields:

@@ -3,6 +3,7 @@
 <div class="stack">
     <div class="panel">
         <h1>Sunbed Settings</h1>
+<p><a href="https://www.salonmax.co.uk/salon/{{ salon_tenant }}/room-library">Manage my salon image library and contributions</a></p>
     </div>
 
     <div class="panel">
@@ -52,8 +53,9 @@
                     <td>{{ bed.last_retube_reset_at or "-" }}</td>
                     <td>
                         <form method="post" action="{{ url_for('update_sunbed_settings', sunbed_id=bed.id) }}" class="stack" enctype="multipart/form-data">
+                            <input type="hidden" name="unified_csrf" value="{{ unified_settings_csrf|default('') }}">
                             <div class="muted" style="font-size: 12px;">Fixed bed number: Bed {{ bed.bed_number }}</div>
-                            <select name="manufacturer" class="sunbed-manufacturer" data-bed-id="{{ bed.id }}">
+                            <select name="manufacturer" class="sunbed-manufacturer" data-selected-manufacturer="{{ bed.manufacturer }}" data-bed-id="{{ bed.id }}">
                                 <option value="">Select manufacturer</option>
                                 {% for manufacturer, models in sunbed_catalogue_by_manufacturer.items() %}
                                     <option value="{{ manufacturer }}" {% if bed.manufacturer == manufacturer %}selected{% endif %}>{{ manufacturer }}</option>
@@ -127,4 +129,6 @@
         });
     });
 </script>
+<script type="application/json" id="room-library-data">{{ room_library_entries|default([])|tojson }}</script>
+<script src="{{ url_for('static',filename='room-library.js') }}" defer></script>
 {% endblock %}
