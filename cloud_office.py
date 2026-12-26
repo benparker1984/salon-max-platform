@@ -97,6 +97,7 @@ def install_helpers():
         if name=='business_settings.html':
             import email_delivery
             context['hosted_email_ready']=email_delivery.enabled()
+            context['email_worker_status']={r['name']:r['value'] for r in p.platform_query_all('select name,value from email_worker_state')}
             context['email_history']=p.platform_query_all('select recipient,subject,status,created_at from office_email_deliveries where tenant=? order by created_at desc limit 20',(scope['tenant'],))
         if name=='reports.html':
             import turnover_reports

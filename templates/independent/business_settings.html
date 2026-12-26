@@ -75,6 +75,7 @@
         </form>
         <section class="panel stack" aria-label="Email delivery">
         <h2>Email delivery</h2><p>{% if hosted_email_ready %}Verified hosted sender configured.{% else %}Hosted sender is not configured. Contact platform support.{% endif %} Save management recipients before testing.</p>
+        <p>Automatic worker last checked: {{ email_worker_status.get('last_check','Awaiting first check') }}{% if email_worker_status.get('last_error') %} · Needs attention: {{ email_worker_status.last_error }}{% endif %}</p>
         {% for kind,label in [('management','management report'),('customer','customer account email'),('marketing','marketing email')] %}<form method="post" action="{{ url_for('email_test') }}"><input type="hidden" name="kind" value="{{ kind }}"><button>Send {{ label }} test to management</button></form>{% endfor %}
         <p class="muted">Tests use management recipients only. Accepted means the provider accepted the message; inbox delivery is confirmed in the email service. Needs review means it was not automatically retried.</p>
         <table><thead><tr><th>Date</th><th>Recipient</th><th>Subject</th><th>Status</th></tr></thead><tbody>{% for row in email_history %}<tr><td>{{ row.created_at|localdt }}</td><td>{{ row.recipient }}</td><td>{{ row.subject }}</td><td>{{ row.status|replace('_',' ')|title }}</td></tr>{% else %}<tr><td colspan="4">No management email deliveries recorded yet.</td></tr>{% endfor %}</tbody></table>

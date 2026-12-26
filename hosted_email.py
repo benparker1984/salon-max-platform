@@ -160,7 +160,15 @@ def install(app):
             def run():
                 while True:
                     try:
-                        with app.app_context():tick()
-                    except Exception:app.logger.warning('Email worker paused after an error; will check again')
+                        with app.app_context():
+                            tick()
+                            p.platform_execute("insert into email_worker_state values('last_check',?) on conflict(name) do update set value=excluded.value",(p.now_utc_text(),))
+                            p.platform_execute("insert into email_worker_state values('last_error','') on conflict(name) do update set value=excluded.value")
+                    except Exception as error:
+                        app.logger.warning('Email worker paused after %s; will check again',type(error).__name__)
+                        try:
+                            with app.app_context():
+                                p.platform_execute("insert into email_worker_state values('last_error',?) on conflict(name) do update set value=excluded.value",(type(error).__name__,))
+                        except Exception:pass
                     time.sleep(60)
             threading.Thread(target=run,daemon=True,name='salonmax-email').start()

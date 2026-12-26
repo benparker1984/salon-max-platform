@@ -99,3 +99,14 @@ def test_new_cash_up_report_sends_once_and_old_shifts_are_held(platform,tenant,o
             p.platform_execute('insert into remote_cash_sessions values(?,?,?,?,?,?)',(business,device,i,closed[:10]+' 08:00:00',json.dumps(record),p.now_utc_text()))
         hosted_email.shifts(business);hosted_email.shifts(business)
         assert len(sent)==1 and 'Variance: GBP -1.00' in sent[0][1]
+
+
+def test_worker_tick_dispatches_and_schedules_daily_once(platform,tenant,office,monkeypatch):
+    import hosted_email,email_delivery,marketing
+    app,p=platform;sent=[]
+    monkeypatch.setattr(email_delivery,'enabled',lambda:True)
+    monkeypatch.setattr(email_delivery,'send',lambda to,subject,body,**kw:sent.append(subject) or 'fixture')
+    monkeypatch.setattr(marketing,'dispatch',lambda *a,**kw:None)
+    with app.app_context():
+        configure(p,tenant[0]);hosted_email.tick();hosted_email.tick()
+        assert len(sent)==1 and sent[0].startswith('Daily Summary')
