@@ -44,3 +44,31 @@ def test_app_reports_tenant_scoped_live_sales_and_qr_idempotency(platform,salons
     assert a['customer'].get('/'+a['slug']+'/cloud/reports').status_code==303
     assert a['customer'].get('/v1/reports/app').status_code==403
     assert app.test_client().get('/v1/reports/app',headers=a['headers']).json['data']['scans']==1
+
+
+def test_cloud_room_library_and_large_upload_save_without_customer_changes(platform,tenant,office):
+    import replication,re
+    app,p=platform;client,base,_=office;business=tenant[0]
+    with app.app_context():
+        db=p.get_platform_db()
+        edits=[{'kind':'sites','key':'TESTROOM','before':None,'after':dict(name='Test room site',code='TESTROOM',is_active=1)},
+            {'kind':'sunbeds','key':json.dumps(['TESTROOM',1]),'before':None,'after':dict(site_code='TESTROOM',room_number=1,room_name='Room 1',bed_name='Bed 1',display_name='Test bed',manufacturer='',model='',bed_type='lay_down',is_active=1)}]
+        replication.exchange(db,business,'fixture',{'operation_id':uuid.uuid4().hex,'edits':edits});db.commit()
+    page=client.get(base+'sunbed-settings')
+    path=re.search('action="([^"]+/sunbed-settings/[0-9]+/update)"',page.text).group(1)
+    data={**fields(page),'manufacturer':'megaSun / KBL','model':'K7','custom_name':'Test bed','room_image_choice':'megasun-k7'}
+    assert client.post(path,data=data).status_code==303
+    with app.app_context():
+        saved=json.loads(p.platform_query_one("select payload from shared_records where tenant=? and kind='sunbeds'",(business,))['payload'])
+        assert saved['manufacturer']=='megaSun / KBL' and saved['model']=='K7' and len(saved['bed_image_asset'])==64
+    raw=io.BytesIO();Image.frombytes('RGB',(1800,1800),os.urandom(1800*1800*3)).save(raw,format='PNG');raw.seek(0)
+    page=client.get(base+'sunbed-settings')
+    response=client.post(path,data={**fields(page),'manufacturer':'megaSun / KBL','model':'K7','room_image_choice':'keep','customer_display_image_file':(raw,'large.png')},content_type='multipart/form-data')
+    assert response.status_code==303,response.text
+    with app.app_context():
+        row=p.platform_query_one("select payload from shared_records where tenant=? and kind='sunbeds'",(business,))
+        digest=json.loads(row['payload'])['bed_image_asset']
+        asset=p.platform_query_one('select content from shared_assets where tenant=? and digest=?',(business,digest))
+        import base64
+        assert len(base64.b64decode(asset['content']))<2*1024*1024
+        assert p.platform_query_one('select count(*) as n from cloud_customer_minute_ledger where business_account_public_id=?',(business,))['n']==0
