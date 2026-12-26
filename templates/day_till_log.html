@@ -1,0 +1,32 @@
+{% macro transaction_table(rows) %}
+<div class="day-log-table-wrap"><table class="day-log-table"><thead><tr><th>Time / reference</th><th>Customer account</th><th>Staff / till</th><th>Items / tanning time</th><th>Payment</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+{% for row in rows %}<tr data-log-row data-category="{{ row.category }}">
+<td>{{ row.created_at|localdt }}<br><strong>{{ row.transaction_number }}</strong></td>
+<td>{% if row.customer_record_id %}<a href="{{ url_for('customer_detail',customer_id=row.customer_record_id) }}" class="day-log-customer">{{ row.account }} · {{ row.first_name or '' }} {{ row.last_name or '' }}</a>{% elif row.customer_id %}Customer account unavailable{% else %}Walk-in / no linked account{% endif %}</td>
+<td>{{ row.staff_name }}<br><small>{{ row.site_name or 'Site not recorded' }} · {{ row.terminal_name or 'Till not recorded' }}</small></td>
+<td>{% if row.room %}<strong>{{ row.room }}</strong><br>{% endif %}{% if row.tanning_minutes %}<strong>{{ row.tanning_minutes }} min tanning</strong><br>{% endif %}
+{% for item in row['items'] %}<div>{{ item.quantity }} × {{ item.description }}{% if item.minutes %} · {{ item.minutes }} min{% endif %} · £{{ '%.2f'|format(item.line_total) }}</div>{% endfor %}
+{% if not row['items'] and not row.tanning_minutes %}{{ row.category }}{% endif %}
+{% if row.notes %}<details><summary>Notes / recorded details</summary><p>{{ row.notes }}</p></details>{% endif %}</td>
+<td>{% if row.payment_method=='package_minutes' %}<span class="day-log-course">Existing course</span>{% else %}{{ row.payment_method|replace('_',' ')|title }}{% endif %}{% if row.used_course %}<br><small>Used existing course{% if row.course_minutes %}: {{ row.course_minutes }} min{% endif %}</small>{% endif %}</td>
+<td>£{{ '%.2f'|format(row.total_amount) }}</td><td>{{ row.status|replace('_',' ')|title }}</td>
+</tr>{% else %}<tr><td colspan="7">No transactions recorded for this day and site.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endmacro %}
+<section class="panel day-till-log" id="day-till-log" aria-label="Detailed daily till log">
+<h2>Transactions For {{ day_till_log.day }}</h2>
+<p><strong>{{ day_till_log.site_name }}</strong> · {{ day_till_log.completed }} completed transactions · {{ day_till_log.customers }} identified customers · <strong>£{{ '%.2f'|format(day_till_log.total) }}</strong>{% if day_till_log.other_statuses %} · {{ day_till_log.other_statuses }} other-status entries{% endif %}</p>
+<p class="muted">Select a customer account to investigate its history. Amounts reflect recorded transactions; completed entries contribute to sales totals. The cloud log shows activity received through the till's last successful sync.</p>
+<div class="day-log-controls">
+<a href="{{ url_for('reports',selected_day=day_till_log.previous_day,graph_site=day_till_log.site,graph_from=request.args.get('graph_from',''),graph_to=request.args.get('graph_to','')) }}#day-till-log">← Previous day</a>
+<form method="get" action="{{ url_for('reports') }}#day-till-log"><label>Log date<input name="selected_day" type="date" value="{{ day_till_log.day }}"></label><input type="hidden" name="graph_site" value="{{ day_till_log.site }}"><button>Open day</button></form>
+<a href="{{ url_for('reports',selected_day=day_till_log.next_day,graph_site=day_till_log.site,graph_from=request.args.get('graph_from',''),graph_to=request.args.get('graph_to','')) }}#day-till-log">Next day →</a>
+<label>Find in this day<input type="search" class="day-log-search" placeholder="Customer, account, staff or reference"></label>
+<label>View<select class="day-log-view"><option value="grouped">By activity</option><option value="timeline">Chronological till log</option></select></label>
+</div>
+<p class="day-log-search-status" role="status" aria-live="polite"></p>
+<div class="day-log-grouped">{% for group in day_till_log.groups %}<section data-log-group><h3>{{ group.name }} · {{ group.rows|length }} entries · £{{ '%.2f'|format(group.total) }}</h3>{{ transaction_table(group.rows) }}</section>{% else %}<p>No transactions recorded for this day and site.</p>{% endfor %}</div>
+<div class="day-log-timeline" hidden>{{ transaction_table(day_till_log.rows) }}</div>
+<details class="day-log-shifts"><summary>Recorded till shifts</summary><p class="muted">Opening and closing records are shown where available. Serving staff are recorded against the individual transactions above.</p><div class="day-log-table-wrap"><table><thead><tr><th>Till</th><th>Opened by</th><th>Opened</th><th>Closed by</th><th>Closed</th><th>Status</th></tr></thead><tbody>{% for row in day_till_log.shifts %}<tr><td>{{ row.site_name }} · {{ row.terminal_name }}</td><td>{{ row.opened_by or 'Not recorded' }}</td><td>{{ row.opened_at|localdt }}</td><td>{{ row.closed_by or '—' }}</td><td>{{ row.closed_at|localdt if row.closed_at else 'Still open' }}</td><td>{{ row.status|title }}</td></tr>{% else %}<tr><td colspan="6">No till shift records available for this day and site.</td></tr>{% endfor %}</tbody></table></div></details>
+<script src="{{ url_for('static',filename='day-till-log.js') }}" defer></script>
+</section>

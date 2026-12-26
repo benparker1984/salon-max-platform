@@ -2,6 +2,7 @@
 {% block content %}
 <div class="stack">
 {% if turnover_chart %}{% include "turnover_chart.html" %}{% endif %}
+{% if day_till_log %}{% include "day_till_log.html" %}{% endif %}
     {% if notice %}
     <div class="panel" style="padding:12px 16px; background:#ecfccb; color:#166534; box-shadow:none;">
         {{ notice }}
@@ -245,6 +246,7 @@
         </div>
     </div>
 
+{% if not day_till_log %}
     <div class="panel">
         <h2>Transactions For {{ selected_day }}</h2>
         <table>
@@ -282,5 +284,6 @@
             </tbody>
         </table>
     </div>
+{% endif %}
 </div>
 {% endblock %}

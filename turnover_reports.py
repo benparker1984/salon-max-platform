@@ -36,3 +36,49 @@ def series(db):
             **{k:money(r[k]) for k in ('sales','cash','card','courses','retail','tanning')}) for r in rows],
         sites=[dict(id=str(r['id']),name=r['name']) for r in db.execute('select id,name from sites order by name').fetchall()],
         today=datetime.now(timezone.utc).date().isoformat())
+
+
+def day_log(db,selected_day,site=''):
+    """Detailed read-only log; db is the existing tenant-only report projection."""
+    from datetime import date,timedelta
+    import re
+    try:day=date.fromisoformat(str(selected_day))
+    except ValueError:day=datetime.now(timezone.utc).date()
+    start=day.isoformat()+' 00:00:00';end=(day+timedelta(days=1)).isoformat()+' 00:00:00'
+    params=[start,end];where="datetime(t.created_at)>=datetime(?) and datetime(t.created_at)<datetime(?)"
+    if site:where+=' and t.site_id=?';params.append(site)
+    rows=db.execute("""select t.*,c.id as customer_record_id,c.customer_number,c.account_number,
+        c.first_name,c.last_name,s.name as site_name,term.name as terminal_name,
+        coalesce(nullif(t.staff_name_snapshot,''),u.name,'Not recorded (legacy)') as staff_name
+        from transactions t left join customers c on c.id=t.customer_id
+        left join sites s on s.id=t.site_id left join terminals term on term.id=t.terminal_id
+        left join staff_users u on u.id=t.staff_user_id where """+where+' order by datetime(t.created_at),t.id',params).fetchall()
+    lines={}
+    for row in db.execute('select l.* from transaction_lines l join transactions t on t.id=l.transaction_id where '+where+' order by l.id',params).fetchall():
+        lines.setdefault(row['transaction_id'],[]).append(dict(row))
+    categories={'tanning_sale':'Tanning visits','package_sale':'Course sales','retail_sale':'Retail sales','account_topup':'Account top-ups','minutes_topup':'Minute adjustments'}
+    records=[]
+    for raw in rows:
+        row=dict(raw);row['items']=lines.get(row['id'],[]);row['category']=categories.get(row['transaction_type'],'Other activity')
+        used=re.search(r'Used (\d+) account mins',row['notes'] or '',re.I)
+        row['used_course']=row['transaction_type']=='tanning_sale' and (row['payment_method']=='package_minutes' or bool(used))
+        row['course_minutes']=row.get('service_account_minutes') or (int(used.group(1)) if used else 0)
+        row['tanning_minutes']=row.get('service_minutes') or sum(int(r.get('minutes') or 0) for r in row['items'] if r['line_type']=='tanning_sale')
+        row['room']=row.get('service_device') or ''
+        row['account']=row['account_number'] or row['customer_number'] or ''
+        records.append(row)
+    completed=[r for r in records if r['status']=='completed']
+    groups=[]
+    for name in list(categories.values())+['Other activity']:
+        group=[r for r in records if r['category']==name]
+        if group:groups.append(dict(name=name,rows=group,total=round(sum(r['total_amount'] for r in group if r['status']=='completed'),2)))
+    site_row=db.execute('select name from sites where id=?',(site,)).fetchone() if site else None
+    shifts=db.execute("""select ts.*,s.name as site_name,term.name as terminal_name,
+        u.name as opened_by,v.name as closed_by from till_sessions ts left join sites s on s.id=ts.site_id
+        left join terminals term on term.id=ts.terminal_id left join staff_users u on u.id=ts.opened_by_user_id
+        left join staff_users v on v.id=ts.closed_by_user_id
+        where datetime(ts.opened_at)<datetime(?) and (ts.closed_at is null or datetime(ts.closed_at)>=datetime(?))"""+
+        (' and ts.site_id=?' if site else '')+' order by ts.opened_at',[end,start]+([site] if site else [])).fetchall()
+    return dict(day=day.isoformat(),previous_day=(day-timedelta(days=1)).isoformat(),next_day=(day+timedelta(days=1)).isoformat(),rows=records,groups=groups,site=site,site_name=site_row['name'] if site_row else ('Selected site unavailable' if site else 'All sites'),
+        total=round(sum(r['total_amount'] for r in completed),2),completed=len(completed),other_statuses=len(records)-len(completed),
+        customers=len({r['customer_id'] for r in completed if r['customer_record_id'] is not None}),shifts=[dict(r) for r in shifts])

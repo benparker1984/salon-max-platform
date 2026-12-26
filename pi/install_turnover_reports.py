@@ -7,7 +7,7 @@ from install_privacy_sync import restart_backoffice
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--stage-root',type=Path,required=True);args=parser.parse_args()
     root=Path.home()/'Salon-Max';stage=args.stage_root
-    files=['unified_backoffice_web.py','turnover_reports.py','templates/turnover_chart.html','static/turnover-chart.js','static/turnover-chart.css']
+    files=['unified_backoffice_web.py','turnover_reports.py','templates/turnover_chart.html','static/turnover-chart.js','static/turnover-chart.css','templates/day_till_log.html','static/day-till-log.js']
     for name in files:
         if not (stage/name).is_file():raise ValueError('Missing staged file: '+name)
     backup=root/'ops/turnover-reports-rollback'/datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
@@ -17,9 +17,15 @@ def main():
             saved=backup/name;saved.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(target,saved)
         target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(stage/name,target)
     template=root/'templates/reports.html';text=template.read_text(encoding='utf-8')
-    if 'turnover_chart.html' not in text:
+    if 'turnover_chart.html' not in text or 'day_till_log.html' not in text:
         backup.mkdir(parents=True,exist_ok=True);shutil.copy2(template,backup/'reports.html')
-        text=text.replace('<div class="stack">','<div class="stack">\n{% if turnover_chart %}{% include "turnover_chart.html" %}{% endif %}',1)
+        if 'turnover_chart.html' not in text:
+            text=text.replace('<div class="stack">','<div class="stack">\n{% if turnover_chart %}{% include "turnover_chart.html" %}{% endif %}',1)
+        text=text.replace('{% if turnover_chart %}{% include "turnover_chart.html" %}{% endif %}','{% if turnover_chart %}{% include "turnover_chart.html" %}{% endif %}\n{% if day_till_log %}{% include "day_till_log.html" %}{% endif %}',1)
+        marker='    <div class="panel">\n        <h2>Transactions For {{ selected_day }}</h2>'
+        if marker in text:
+            start=text.index(marker);end=text.index('\n    </div>',start)+len('\n    </div>')
+            text=text[:start]+'{% if not day_till_log %}\n'+text[start:end]+'\n{% endif %}'+text[end:]
         template.write_bytes(text.encode('utf-8'))
     restart_backoffice(root/'app.py');print('Visual reports installed; native till left running.')
 if __name__=='__main__':main()

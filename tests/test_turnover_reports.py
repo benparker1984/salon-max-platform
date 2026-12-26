@@ -40,3 +40,45 @@ def test_daily_unique_customers_and_course_usage_do_not_confuse_free_sales():
     assert all_sites['customers']==2 and all_sites['walkins']==1
     assert all_sites['course_visits']==2 and all_sites['course_customers']==1
     assert next(r for r in result['daily'] if r['site']=='1')['course_visits']==1
+
+
+def test_day_log_links_accounts_items_staff_and_keeps_voids_out_of_totals():
+    from pathlib import Path
+    from turnover_reports import day_log
+    db=sqlite3.connect(':memory:');db.row_factory=sqlite3.Row
+    db.executescript((Path(__file__).resolve().parents[1]/'schema.sql').read_text(encoding='utf-8'))
+    db.executescript("""alter table transactions add column staff_name_snapshot text;
+        insert into sites(id,name,code) values(1,'One','ONE'),(2,'Two','TWO');
+        insert into terminals(id,site_id,name) values(1,1,'Front desk');
+        insert into staff_users(id,name,pin_code,role) values(1,'Renamed staff','1111','owner');
+        insert into customers(id,customer_number,account_number,first_name,last_name) values(1,'C1','1004','Disposable','Report');
+        insert into transactions(id,transaction_number,customer_id,site_id,terminal_id,staff_user_id,staff_name_snapshot,transaction_type,total_amount,payment_method,status,notes,created_at) values
+        (1,'LOG-1',1,1,1,1,'Original staff','tanning_sale',0,'package_minutes','completed','Used 6 account mins','2026-12-26 09:00:00'),
+        (2,'LOG-2',1,1,1,1,'Original staff','retail_sale',5,'card','completed','Lotion','2026-12-26 10:00:00'),
+        (3,'LOG-VOID',1,1,1,1,'Original staff','retail_sale',99,'cash','void','Voided duplicate','2026-12-26 11:00:00'),
+        (4,'OTHER-SITE',1,2,1,1,'Original staff','retail_sale',7,'card','completed','','2026-12-26 12:00:00');
+        insert into transaction_lines(transaction_id,line_type,description,quantity,unit_price,line_total,minutes) values(1,'tanning_sale','Bed 1',1,0,0,6);
+        insert into till_sessions(site_id,terminal_id,opened_by_user_id,opened_at,closed_at) values(1,1,1,'2026-12-25 20:00:00','2026-12-27 08:00:00');""")
+    log=day_log(db,'2026-12-26','1');assert len(log['rows'])==3 and log['total']==5 and log['completed']==2 and log['other_statuses']==1
+    first=log['rows'][0];assert first['customer_record_id']==1 and first['account']=='1004'
+    assert first['staff_name']=='Original staff' and first['tanning_minutes']==6 and first['course_minutes']==6 and first['used_course']
+    assert first['items'][0]['description']=='Bed 1' and len(log['shifts'])==1
+    assert log['previous_day']=='2026-12-25' and log['next_day']=='2026-12-27'
+    assert day_log(db,'2026-12-27','1')['rows']==[]
+
+
+def test_day_log_customer_links_and_receipt_details_are_tenant_scoped(platform,salons):
+    app,p=platform;a,b=salons
+    with app.app_context():
+        row=p.platform_query_one("select id,payload_json from cloud_sync_events where business_account_public_id=? and event_type='transaction.completed' order by id limit 1",(a['business'],))
+        body=json.loads(row['payload_json']);body.update(transaction_type='tanning_sale',device_name='REPORT TEST BED',minutes=6,account_minutes_used=6,staff_name='REPORT STAFF',payment_method='package_minutes',notes='Used 6 account mins',total_amount=0)
+        p.platform_execute('update cloud_sync_events set payload_json=? where id=?',(json.dumps(body),row['id']))
+    path='/'+a['slug']+'/cloud/reports?selected_day=2026-11-10'
+    page=a['owner'].get(path);assert page.status_code==200
+    assert 'REPORT STAFF' in page.text and 'REPORT TEST BED' in page.text and '6 min tanning' in page.text
+    link=re.search('href="([^\"]+)" class="day-log-customer"',page.text).group(1)
+    assert link.startswith('/'+a['slug']+'/cloud/customers/') and a['owner'].get(link).status_code==200
+    assert b['owner'].get(link).status_code in (302,303,403)
+    assert b['owner'].get(path).status_code in (302,303,403)
+    assert 'PRIVATE_1_' not in page.text and 'Chronological till log' in page.text
+    assert a['customer'].get(path).status_code in (302,303,403)

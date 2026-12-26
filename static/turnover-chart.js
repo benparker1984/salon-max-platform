@@ -20,7 +20,7 @@
  if([...site.options].some(o=>o.value===preferredSite))site.value=preferredSite;
  const pounds=v=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v/100);
  const number=v=>metric.value==='transactions'?Math.round(v).toLocaleString('en-GB'):new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v/100);
- function url(day){const u=new URL(location.href);u.searchParams.set('selected_day',iso(day));u.searchParams.set('graph_from',iso(start));u.searchParams.set('graph_to',iso(end));u.searchParams.set('graph_metric',metric.value);u.searchParams.set('graph_site',site.value);return u;}
+ function url(day){const u=new URL(location.href);u.searchParams.set('selected_day',iso(day));u.searchParams.set('graph_from',iso(start));u.searchParams.set('graph_to',iso(end));u.searchParams.set('graph_metric',metric.value);u.searchParams.set('graph_site',site.value);u.hash='day-till-log';return u;}
  function aggregate(){const map=new Map();for(const r of data.rows){if(site.value&&r.site!==site.value)continue;const n=index(r.day);if(n>today)continue;const row=map.get(n)||{value:0,count:0};row.value+=r[metric.value];row.count+=r.transactions;map.set(n,row);}daily=[];for(let n=minimum;n<=today;n++)daily.push({day:n,...(map.get(n)||{value:0,count:0})});}
  function button(text,active,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-pressed',String(active));b.onclick=action;return b;}
  function calendar(){

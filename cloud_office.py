@@ -97,6 +97,7 @@ def install_helpers():
         if name=='reports.html':
             import turnover_reports
             context['turnover_chart']=turnover_reports.series(p.get_db())
+            context['day_till_log']=turnover_reports.day_log(p.get_db(),context['selected_day'],request.args.get('graph_site',''))
             import app_reports
             context['app_report']=app_reports.snapshot(p.get_platform_db(),scope['tenant'],request.args)
         context.update(url_for=office_url,salon_tenant=scope['tenant'],unified_settings_csrf=scope['csrf'],
@@ -155,6 +156,8 @@ def projection(db,tenant):
         insert(memory,'customers',dict(row,id=cid,cloud_public_id=row['customer_public_id'],package_minutes=row['minutes'],
             account_balance=float(row['balance']),is_active=int(row['status']=='active')))
     memory.execute('alter table transactions add column staff_name_snapshot text')
+    for column,kind in [('service_device','text'),('service_minutes','integer'),('service_account_minutes','integer')]:
+        memory.execute('alter table transactions add column '+column+' '+kind)
     # Derive accounting views from the original canonical events, not a second balance.
     for event in db.execute("select * from cloud_sync_events where business_account_public_id=? and event_type='transaction.completed' order by id",(tenant,)).fetchall():
         payload=json.loads(event['payload_json']);tid=local_id(db,tenant,'transactions',str(event['id']))
@@ -167,9 +170,15 @@ def projection(db,tenant):
             'terminal_id':terminals.get(event['terminal_device_public_id']),'site_id':terminal_sites.get(event['terminal_device_public_id']),
             'staff_user_id':ids['staff_users'].get(payload.get('staff_shared_id')),'staff_name_snapshot':payload.get('staff_name'),
             'transaction_type':payload.get('transaction_type','sale'),'total_amount':float(payload.get('total_amount',0)),
+            'service_device':payload.get('device_name',''),'service_minutes':payload.get('minutes',0),'service_account_minutes':payload.get('account_minutes_used',0),
             'payment_method':payload.get('payment_method','unknown'),'notes':payload.get('notes',''),
             'created_at':event['occurred_at'],'status':'completed'})
-        for line in payload.get('lines',[]):
+        event_lines=payload.get('lines') or []
+        if not event_lines and (payload.get('product_name') or payload.get('package_name')):
+            quantity=payload.get('quantity') or 1
+            event_lines=[dict(line_type=payload.get('transaction_type','sale'),description=payload.get('product_name') or payload.get('package_name'),
+                quantity=quantity,unit_price=float(payload.get('total_amount') or 0)/quantity,line_total=float(payload.get('total_amount') or 0),minutes=payload.get('minutes_included') or 0)]
+        for line in event_lines:
             insert(memory,'transaction_lines',dict(line,transaction_id=tid,line_type=line.get('line_type','sale'),
                 description=line.get('description','Sale'),quantity=line.get('quantity',1),unit_price=line.get('unit_price',0),line_total=line.get('line_total',0)))
     g.cloud_office_db=memory

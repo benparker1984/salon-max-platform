@@ -23,8 +23,10 @@ def install(app,get_db):
             from room_library_client import entries
             values['room_library_entries']=entries(get_db())
         if request.endpoint=='reports':
-            from turnover_reports import series
+            from turnover_reports import series,day_log
+            from datetime import datetime,timezone
             values['turnover_chart']=series(get_db())
+            values['day_till_log']=day_log(get_db(),request.args.get('selected_day') or datetime.now(timezone.utc).date().isoformat(),request.args.get('graph_site',''))
             try:
                 import json
                 from urllib.request import Request,urlopen
