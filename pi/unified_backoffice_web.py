@@ -13,6 +13,11 @@ COLORS=('till_primary_color','till_button_color','till_background_color','till_t
 def install(app,get_db):
     if app.extensions.get('salonmax_unified_backoffice'):return
     app.extensions['salonmax_unified_backoffice']=True
+    # Replace the web report transport, leaving the till process and hardware alone.
+    report_view=app.view_functions.get('email_selected_day_report')
+    if report_view:
+        from management_email_client import send as send_report
+        report_view.__globals__['send_management_email']=send_report
     @app.context_processor
     def context():
         row=get_db().execute('select business_account_public_id from local_device_identity order by id desc limit 1').fetchone()
@@ -67,6 +72,10 @@ def install(app,get_db):
         form=MultiDict(request.form)
         for key in ("peak_price_per_minute","happy_hour_price_per_minute","happy_hour_1_start","happy_hour_1_end","happy_hour_2_start","happy_hour_2_end"):
             if key in settings.keys():form[key]=str(settings[key])
+        if 'management_report_emails' in form:
+            from email_delivery import addresses
+            try:form['management_report_emails']=', '.join(addresses(form['management_report_emails']))
+            except ValueError as error:abort(400,str(error))
         if not form.get('smtp_password'):form['smtp_password']=settings['smtp_password']
         request.form=form
         response=original()

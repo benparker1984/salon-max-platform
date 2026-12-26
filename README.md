@@ -125,12 +125,24 @@ resulting balance through the authoritative customer-state feed.
 
 Customers opt in separately for email and SMS. The worker checks current consent
 and the destination immediately before sending. Legacy marketing flags do not
-grant permission. To process the outbox, run flask --app app marketing dispatch
-from the hosted environment with SMTP SSL settings (SALONMAX_MARKETING_SMTP_HOST,
-SALONMAX_MARKETING_SMTP_USER, SALONMAX_MARKETING_SMTP_PASSWORD,
-SALONMAX_MARKETING_EMAIL_FROM) and/or Twilio settings (SALONMAX_TWILIO_SID,
-SALONMAX_TWILIO_TOKEN, SALONMAX_TWILIO_FROM). Inspect needs_review and sending rows
-with the provider before requeueing, since delivery may have succeeded.
+grant permission. The hosted email worker automatically processes newly approved
+email campaigns through the existing Resend sender (SALONMAX_TRANSACTIONAL_EMAIL_KEY
+and SALONMAX_TRANSACTIONAL_EMAIL_FROM). Keys stay in the hosted environment.
+Older queued campaigns are held and require deliberate review; the CLI
+`flask --app app marketing dispatch` remains available for reviewed legacy rows
+or separately configured Twilio SMS. Inspect needs_review and sending rows with
+the provider before requeueing, since delivery may have succeeded.
+
+Business Settings holds management recipients and report opt-ins. Daily summaries
+cover the previous calendar day and run from 00:10 Europe/London; cash-up reports
+send after a newly closed shift is received from the till. Automatic shift mail
+starts at the email-worker activation timestamp and never replays historic shifts.
+Provider acceptance, failure review and duplicate-send claims are stored per salon
+and recipient in office_email_deliveries. Daily summaries use a tenant-only
+in-memory projection. The worker runs in hosted web processes and uses database
+claims to avoid duplicate deliveries across workers. Offline tills must sync
+before their latest activity appears. Delivery tests send only to management
+recipients, never to customer audiences.
 
 ### iOS wrapper
 

@@ -155,3 +155,19 @@ def test_ambiguous_legacy_numbers_never_assign_another_customers_visit(platform,
             data=insights.snapshot(d['business'],now=d['now'],customer_id=selected)
             row=next(row for row in data['rows'] if row['customer_public_id']==d['ids']['Repeat'])
             assert row['visits']==2 and data['unresolved']==1
+
+
+def test_automatic_email_worker_holds_older_queue_and_sends_new_approved_once(platform,insight_data,monkeypatch):
+    import marketing
+    app,p=platform;d=insight_data
+    data=dict(csrf='insights-test',audience='runout',days='30',low='10',channel='email',subject='Synthetic worker test',body='Synthetic message only')
+    assert d['owner'].post('/salon/'+d['business']+'/marketing',data=data).status_code==303
+    with app.app_context():
+        new=p.platform_query_one('select * from web_marketing_outbox where tenant=?',(d['business'],))
+        old=dict(new);old['message_id']=uuid.uuid4().hex;old['unsubscribe_hash']=uuid.uuid4().hex
+        db=p.get_platform_db();columns=list(old)
+        db.execute('insert into web_marketing_outbox('+','.join(columns)+') values('+','.join('?' for _ in columns)+')',list(old.values()));db.commit()
+        sent=[];monkeypatch.setattr(marketing,'deliver',lambda row:sent.append(row['message_id']))
+        marketing.dispatch(100,approved_only=True);marketing.dispatch(100,approved_only=True)
+        assert sent==[new['message_id']]
+        assert p.platform_query_one('select status from web_marketing_outbox where message_id=?',(old['message_id'],))['status']=='queued'

@@ -17,6 +17,7 @@ import salon_web
 import backoffice
 import checkout
 import marketing
+import hosted_email
 import customer_profiles
 import updates
 import database_backup
@@ -43,6 +44,7 @@ app.register_blueprint(backoffice.bp)
 app.add_template_global(backoffice.office_url)
 app.register_blueprint(checkout.bp)
 app.register_blueprint(marketing.bp)
+app.register_blueprint(hosted_email.bp)
 app.register_blueprint(customer_profiles.bp)
 app.register_blueprint(updates.bp)
 app.register_blueprint(database_backup.bp)
@@ -87,6 +89,7 @@ def initialise():
             backoffice.init_schema()
             checkout.init_schema()
             marketing.init_schema()
+            hosted_email.init_schema()
             updates.init_schema()
             replication.init_schema()
             customer_privacy.init_schema()
@@ -125,6 +128,7 @@ def initialise():
 
 
 initialise()
+hosted_email.install(app)
 
 
 @app.before_request

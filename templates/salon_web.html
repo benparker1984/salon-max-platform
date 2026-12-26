@@ -388,7 +388,7 @@
 <label>Channel<select name="channel"><option value="email">Email</option><option value="sms">SMS</option></select></label>
 <label>Subject<input name="subject" maxlength="100" required></label>
 <label>Message<textarea name="body" maxlength="5000" rows="6" required></textarea></label>
-<button>Queue for opted-in customers in this audience</button>
+<p>Email campaigns are sent automatically to eligible opted-in customers after you submit. SMS still requires its separate provider. Older queued campaigns are held for review.</p><button>Send to opted-in customers in this audience</button>
 </form>
 <ul>{% for row in counts %}<li>{{ row.channel|upper }} · {{ row.status|replace('_',' ') }} · {{ row.total }}</li>{% endfor %}</ul>
 <a href="{{ url_for('salon.dashboard', tenant=tenant) }}">Back to salon</a>

@@ -33,7 +33,7 @@ LINKS={'dashboard':'','business_settings':'business-settings','update_business_s
  'create_retail_product':'store/products/create','update_retail_product':'store/products/{product_id}/update',
  'adjust_retail_product_stock':'store/products/{product_id}/adjust-stock','transactions':'transactions',
  'till_sessions':'till-sessions','open_till_session':'till-sessions/open',
- 'close_till_session':'till-sessions/{session_id}/close','reports':'reports','email_selected_day_report':'reports/email-selected-day'}
+ 'close_till_session':'till-sessions/{session_id}/close','reports':'reports','email_test':'emails/test','email_selected_day_report':'reports/email-selected-day'}
 
 
 def init_schema():
@@ -94,6 +94,10 @@ def install_helpers():
         if name=='sunbed_settings.html':
             import room_library
             context['room_library_entries']=room_library.entries(p.get_platform_db(),scope['tenant'])
+        if name=='business_settings.html':
+            import email_delivery
+            context['hosted_email_ready']=email_delivery.enabled()
+            context['email_history']=p.platform_query_all('select recipient,subject,status,created_at from office_email_deliveries where tenant=? order by created_at desc limit 20',(scope['tenant'],))
         if name=='reports.html':
             import turnover_reports
             context['turnover_chart']=turnover_reports.series(p.get_db())
@@ -393,6 +397,14 @@ def mutate(db,scope,path):
             # credit_order's conditional paid_at claim remains the single credit authority.
             checkout.credit_order(db,order,payment_audit={'actor':actor,'source':'cloud-backoffice','payment_method':form['payment_method']},commit=False)
             destination='course-orders';notice='Payment recorded. Course minutes were credited once.'
+        elif path=='emails/test':
+            import hosted_email
+            kind=form.get('kind','management')
+            if kind not in {'management','customer','marketing'}:abort(400)
+            sent,message=hosted_email.management(tenant,'Salon Max '+kind+' email test',
+                'This is a controlled Salon Max '+kind+' email delivery test. No customer records, balances or minutes have been changed. No real customer campaign has been sent.',
+                'test:'+operation)
+            destination='business-settings';notice=message if sent else 'Test not sent: '+message
         elif path=='reports/email-selected-day':
             projection(db,tenant)
             # Claim before sending: an uncertain SMTP response must not auto-send twice.
@@ -448,6 +460,9 @@ def save_shared(db,scope,path,form,operation):
             if k not in replication.shared.FIELDS[kind] or k=='logo_asset' or k.startswith('happy_hour_') or k=='peak_price_per_minute':continue
             if k in {'email_reports_enabled','smtp_use_tls','auto_email_shift_reports','auto_email_daily_reports'}:after[k]=int(k in form)
             elif k in form and not(k=='smtp_password' and not form[k]):after[k]=number(form[k],True) if type(old) is int else number(form[k]) if type(old) is float else form[k].strip()
+        if 'management_report_emails' in form:
+            import email_delivery
+            after['management_report_emails']=', '.join(email_delivery.addresses(form['management_report_emails']))
         if request.files.get('salon_logo') and request.files['salon_logo'].filename:after['logo_asset']=replication.store_asset(db,tenant,request.files['salon_logo'].read(2*1024*1024+1))
         if form.get('clear_salon_logo')=='1':after['logo_asset']=''
     elif root=='staff':

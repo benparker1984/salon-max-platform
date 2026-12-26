@@ -2,8 +2,7 @@
 import os
 import re
 import secrets
-import smtplib
-from email.message import EmailMessage
+import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 import base64
@@ -111,6 +110,7 @@ def campaigns(tenant):
             db.execute("insert into web_marketing_outbox values (?,?,?,?,?,?,?,?,?,?,null)",
                        (message_id, tenant, row["customer_id"], channel, address, subject,
                         message, web.digest(token), "queued", p.now_utc_text()))
+            if channel=='email':db.execute('insert into approved_email_campaigns values(?,?)',(message_id,tenant))
             if segment!='all':db.execute('insert into web_marketing_audiences values(?,?,?,?,?)',(message_id,tenant,segment,days,low))
         db.commit()
         return redirect(url_for("marketing.campaigns", tenant=tenant), code=303)
@@ -154,14 +154,8 @@ def unsubscribe(token):
 
 def deliver(row):
     if row["channel"] == "email":
-        message = EmailMessage()
-        message["From"] = os.environ["SALONMAX_MARKETING_EMAIL_FROM"]
-        message["To"] = row["destination"]
-        message["Subject"] = row["subject"]
-        message.set_content(row["body"])
-        with smtplib.SMTP_SSL(os.environ["SALONMAX_MARKETING_SMTP_HOST"], timeout=15) as server:
-            server.login(os.environ["SALONMAX_MARKETING_SMTP_USER"], os.environ["SALONMAX_MARKETING_SMTP_PASSWORD"])
-            server.send_message(message)
+        import email_delivery
+        email_delivery.send([row['destination']],row['subject'],row['body'],key='marketing-'+row['message_id'])
     else:
         sid = os.environ["SALONMAX_TWILIO_SID"]
         auth = base64.b64encode(f"{sid}:{os.environ['SALONMAX_TWILIO_TOKEN']}".encode()).decode()
@@ -171,8 +165,10 @@ def deliver(row):
             pass
 
 
-def dispatch(limit):
-    for row in p.platform_query_all("select * from web_marketing_outbox where status='queued' order by created_at limit ?", (limit,)):
+def dispatch(limit,approved_only=False):
+    query="select * from web_marketing_outbox where status='queued'"
+    if approved_only:query+=" and channel='email' and exists(select 1 from approved_email_campaigns a where a.message_id=web_marketing_outbox.message_id and a.tenant=web_marketing_outbox.tenant)"
+    for row in p.platform_query_all(query+' order by created_at limit ?', (limit,)):
         db = p.get_platform_db()
         claimed = db.execute("update web_marketing_outbox set status='sending',attempted_at=? where message_id=? and status='queued'",
                              (p.now_utc_text(), row["message_id"]))
@@ -200,6 +196,7 @@ def dispatch(limit):
             except Exception:
                 status = "needs_review"
         p.platform_execute("update web_marketing_outbox set status=? where message_id=?", (status, row["message_id"]))
+        if approved_only and not p.app.testing:time.sleep(1)
 
 
 @bp.cli.command("dispatch")

@@ -57,7 +57,7 @@
             <div class="panel stack" style="box-shadow:none; border:1px solid var(--line);">
                 <div>
                     <h2 style="margin-bottom:8px;">Management Report Emails</h2>
-                    <p class="muted">Use an email account or app password here. Shift reports send automatically after cash up. Daily reports can be sent from Reports now and scheduled later.</p>
+                    <p class="muted">Salon Max sends through its verified email service. No SMTP password is needed. Shift reports send after cash up. Automatic daily summaries cover the previous trading day and are checked from 00:10 UK time.</p>
                 </div>
 
                 <label>
@@ -66,40 +66,19 @@
                 </label>
 
                 <div class="row">
-                    <label style="flex:1;">
-                        <div class="muted">From Email</div>
-                        <input type="email" name="report_from_email" value="{{ settings.report_from_email }}" style="width:100%;">
-                    </label>
-                    <label style="flex:1;">
-                        <div class="muted">SMTP Host</div>
-                        <input type="text" name="smtp_host" value="{{ settings.smtp_host }}" style="width:100%;">
-                    </label>
-                    <label style="width:140px;">
-                        <div class="muted">SMTP Port</div>
-                        <input type="number" min="1" name="smtp_port" value="{{ settings.smtp_port }}" style="width:100%;">
-                    </label>
-                </div>
-
-                <div class="row">
-                    <label style="flex:1;">
-                        <div class="muted">SMTP Username</div>
-                        <input type="text" name="smtp_username" value="{{ settings.smtp_username }}" style="width:100%;">
-                    </label>
-                    <label style="flex:1;">
-                        <div class="muted">SMTP Password</div>
-                        <input type="password" name="smtp_password" value="" placeholder="Leave blank to keep the current password" autocomplete="new-password" style="width:100%;">
-                    </label>
-                </div>
-
-                <div class="row">
                     <label><input type="checkbox" name="email_reports_enabled" value="1" {% if settings.email_reports_enabled %}checked{% endif %}> Enable report emails</label>
-                    <label><input type="checkbox" name="smtp_use_tls" value="1" {% if settings.smtp_use_tls %}checked{% endif %}> Use TLS</label>
                     <label><input type="checkbox" name="auto_email_shift_reports" value="1" {% if settings.auto_email_shift_reports %}checked{% endif %}> Auto email shift reports</label>
-                    <label><input type="checkbox" name="auto_email_daily_reports" value="1" {% if settings.auto_email_daily_reports %}checked{% endif %}> Auto email daily reports (scheduler later)</label>
+                    <label><input type="checkbox" name="auto_email_daily_reports" value="1" {% if settings.auto_email_daily_reports %}checked{% endif %}> Auto email daily reports</label>
                 </div>
             </div>
             {% include 'independent/business_settings_extra.html' %}
         </form>
+        <section class="panel stack" aria-label="Email delivery">
+        <h2>Email delivery</h2><p>{% if hosted_email_ready %}Verified hosted sender configured.{% else %}Hosted sender is not configured. Contact platform support.{% endif %} Save management recipients before testing.</p>
+        {% for kind,label in [('management','management report'),('customer','customer account email'),('marketing','marketing email')] %}<form method="post" action="{{ url_for('email_test') }}"><input type="hidden" name="kind" value="{{ kind }}"><button>Send {{ label }} test to management</button></form>{% endfor %}
+        <p class="muted">Tests use management recipients only. Accepted means the provider accepted the message; inbox delivery is confirmed in the email service. Needs review means it was not automatically retried.</p>
+        <table><thead><tr><th>Date</th><th>Recipient</th><th>Subject</th><th>Status</th></tr></thead><tbody>{% for row in email_history %}<tr><td>{{ row.created_at|localdt }}</td><td>{{ row.recipient }}</td><td>{{ row.subject }}</td><td>{{ row.status|replace('_',' ')|title }}</td></tr>{% else %}<tr><td colspan="4">No management email deliveries recorded yet.</td></tr>{% endfor %}</tbody></table>
+        </section>
     </section>
 
     <aside class="panel stack">
