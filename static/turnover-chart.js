@@ -1,5 +1,7 @@
 (() => {
- const root=document.querySelector('.turnover-report');if(!root)return;
+ let remembered=null;
+ function initialise(){
+ const root=document.querySelector('.turnover-report');if(!root||root.dataset.chartReady)return;root.dataset.chartReady='true';
  const data=JSON.parse(document.getElementById('turnover-report-data').textContent);
  const $=s=>root.querySelector(s),dayms=86400000;
  const index=s=>Math.floor(Date.parse(s+'T00:00:00Z')/dayms);
@@ -7,14 +9,15 @@
  const fmt=n=>new Date(n*dayms).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
  const today=index(data.today),earliest=Math.min(today,...data.rows.map(r=>index(r.day))),minimum=Math.min(earliest,today-59);
  const params=new URLSearchParams(location.search),valid=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')&&Number.isFinite(index(s));
- let start=valid(params.get('graph_from'))?index(params.get('graph_from')):today-59;
- let end=valid(params.get('graph_to'))?index(params.get('graph_to')):today;
+ let start=remembered?.start ?? (valid(params.get('graph_from'))?index(params.get('graph_from')):today-59);
+ let end=remembered?.end ?? (valid(params.get('graph_to'))?index(params.get('graph_to')):today);
  start=Math.max(minimum,Math.min(start,today));end=Math.max(start,Math.min(end,today));
- let selected=valid(params.get('selected_day'))?index(params.get('selected_day')):end;
- let focusYear=new Date(end*dayms).getUTCFullYear(),focusMonth=new Date(end*dayms).getUTCMonth(),daily=[];
+ let selected=remembered?.selected ?? (valid(params.get('selected_day'))?index(params.get('selected_day')):end);
+ let focusYear=remembered?.focusYear ?? new Date(end*dayms).getUTCFullYear(),focusMonth=remembered?.focusMonth ?? new Date(end*dayms).getUTCMonth(),daily=[];
  const metric=$('.report-metric'),site=$('.report-site'),chart=$('.report-chart'),overview=$('.report-overview');
- if([...metric.options].some(o=>o.value===params.get('graph_metric')))metric.value=params.get('graph_metric');
- if([...site.options].some(o=>o.value===params.get('graph_site')))site.value=params.get('graph_site');
+ const preferredMetric=remembered?.metric ?? params.get('graph_metric'),preferredSite=remembered?.site ?? params.get('graph_site');
+ if([...metric.options].some(o=>o.value===preferredMetric))metric.value=preferredMetric;
+ if([...site.options].some(o=>o.value===preferredSite))site.value=preferredSite;
  const pounds=v=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v/100);
  const number=v=>metric.value==='transactions'?Math.round(v).toLocaleString('en-GB'):new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(v/100);
  function url(day){const u=new URL(location.href);u.searchParams.set('selected_day',iso(day));u.searchParams.set('graph_from',iso(start));u.searchParams.set('graph_to',iso(end));u.searchParams.set('graph_metric',metric.value);u.searchParams.set('graph_site',site.value);return u;}
@@ -29,7 +32,8 @@
  }
  function path(rows,x,y){return rows.map((r,i)=>(i?'L':'M')+x(r.day).toFixed(2)+','+y(r.value).toFixed(2)).join(' ');}
  function daySummary(n){
-  const r=data.daily.find(r=>r.day===iso(n)&&r.site===(site.value||'*'))||{sales:0,cash:0,card:0,customers:0,transactions:0,walkins:0,course_visits:0,course_customers:0};
+  if(!$('.report-day-summary'))return;
+  const r=(data.daily||[]).find(r=>r.day===iso(n)&&r.site===(site.value||'*'))||{sales:0,cash:0,card:0,customers:0,transactions:0,walkins:0,course_visits:0,course_customers:0};
   $('.report-day-title').textContent=fmt(n)+' · at a glance';$('.report-day-revenue').textContent=pounds(r.sales);
   const pieces=[{name:'Cash',value:r.cash,color:'#0f766e'},{name:'Card',value:r.card,color:'#4f46e5'},{name:'Other methods',value:r.sales-r.cash-r.card,color:'#ef730b'}];
   const total=pieces.reduce((sum,p)=>sum+Math.max(0,p.value),0);let cursor=0;
@@ -40,7 +44,7 @@
   $('.report-day-cards').innerHTML=`<div><strong>${r.customers}</strong><span>Customers served</span></div><div><strong>${r.transactions}</strong><span>Completed transactions</span></div><div><strong>${r.course_visits}</strong><span>Used existing course · visits</span></div><div><strong>${r.course_customers}</strong><span>Customers using course minutes</span></div>`;
   $('.report-day-caption').textContent='Identified customers are counted once for this day and selected site. '+r.walkins+' transactions have no linked customer account. Existing-course visits use recorded course-minute payments, not simply a zero price.'+(pieces.some(p=>p.value<0)?' Net revenue includes negative amounts; the doughnut shows positive portions only.':'');
  }
- function point(n){n=Math.max(start,Math.min(end,n));selected=n;const row=daily[n-minimum]||{value:0,count:0};const text=fmt(n)+' · '+number(row.value)+' · '+row.count+' transactions';$('.report-point').textContent=text;$('.report-open-day').href=url(n);$('.report-open-day').textContent='Open '+fmt(n)+' transactions ↓';$('.report-tooltip').textContent=text;daySummary(n);}
+ function point(n){n=Math.max(start,Math.min(end,n));selected=n;if(remembered)remembered.selected=n;const row=daily[n-minimum]||{value:0,count:0};const text=fmt(n)+' · '+number(row.value)+' · '+row.count+' transactions';$('.report-point').textContent=text;$('.report-open-day').href=url(n);$('.report-open-day').textContent='Open '+fmt(n)+' transactions ↓';$('.report-tooltip').textContent=text;daySummary(n);}
  function draw(){
   aggregate();const rows=daily.filter(r=>r.day>=start&&r.day<=end),total=rows.reduce((s,r)=>s+r.value,0),count=rows.reduce((s,r)=>s+r.count,0),high=Math.max(metric.value==='transactions'?1:100,...rows.map(r=>r.value)),low=Math.min(0,...rows.map(r=>r.value)),span=high-low||1;
   const width=Math.max(360,Math.round(chart.getBoundingClientRect().width));chart.setAttribute('viewBox',`0 0 ${width} 310`);
@@ -58,7 +62,7 @@
   overview.innerHTML=`<path d="M0,60 ${path(daily,ox,overviewY).replace(/^M/,'L')} L1100,60Z" fill="#9aaeb8"/><rect x="${ox(start)}" y="1" width="${Math.max(3,ox(end)-ox(start))}" height="62" fill="#155e75" fill-opacity=".17" stroke="#155e75" stroke-width="2"/>`;
   for(const [selector,value] of [['.report-start-slider',start],['.report-end-slider',end]]){const slider=$(selector);slider.max=String(today-minimum);slider.value=String(value-minimum);slider.setAttribute('aria-valuetext',fmt(value));}
   $('.report-daily-table tbody').innerHTML=rows.slice(-4000).map(r=>`<tr><td><a href="${url(r.day).pathname+url(r.day).search}">${fmt(r.day)}</a></td><td>${number(r.value)}</td><td>${r.count}</td></tr>`).join('');
-  calendar();point(selected);
+  remembered={start,end,selected,focusYear,focusMonth,metric:metric.value,site:site.value};calendar();point(selected);
  }
  function setRange(a,b,focus=true){start=Math.max(minimum,Math.min(a,today));end=Math.max(start,Math.min(b,today));if(focus){const date=new Date(end*dayms);focusYear=date.getUTCFullYear();focusMonth=date.getUTCMonth();}selected=Math.max(start,Math.min(selected,end));$('.report-validation').hidden=true;draw();}
  function shift(direction){const size=end-start+1;let a=start+direction*size,b=end+direction*size;if(a<minimum){b+=minimum-a;a=minimum;}if(b>today){a-=b-today;b=today;}setRange(a,b);}
@@ -75,4 +79,7 @@
  overview.onpointermove=e=>{if(!drag)return;const shift=Math.round((e.clientX-drag.x)/overview.getBoundingClientRect().width*(today-minimum));const width=drag.end-drag.start;let a=Math.max(minimum,Math.min(today-width,drag.start+shift));setRange(a,a+width);};
  overview.onpointerup=()=>{drag=null;};overview.onpointercancel=()=>{drag=null;};
  draw();
+ }
+ initialise();
+ document.addEventListener('salonmax:region-updated',event=>{if(event.detail?.region==='backoffice-content')initialise();});
 })();
