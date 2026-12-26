@@ -5,6 +5,7 @@ from pathlib import Path
 from install_privacy_sync import restart_backoffice
 
 def patch_business(text):
+    text='\n'.join(line for line in text.split('\n') if not any('<strong>'+label in line for label in ['Peak Price:','Happy Hour Price:','Happy Hour 1:','Happy Hour 2:']))
     if 'name="peak_price_per_minute"' not in text:return text
     pos=text.index('Peak Price Per Minute')
     start=text.rfind('            <div class="row">',0,pos)

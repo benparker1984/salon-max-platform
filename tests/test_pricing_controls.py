@@ -47,7 +47,7 @@ def test_cloud_pricing_is_only_editor_and_business_save_preserves_it(platform,te
     response=client.post(base+'pricing/update',data={**fields(page),**form,'pricing_section':'schedule'})
     assert response.status_code==303,response.text
     business=client.get(base+'business-settings')
-    assert 'name="happy_hour_price_per_minute"' not in business.text
+    assert 'name="happy_hour_price_per_minute"' not in business.text and 'Peak Price:' not in business.text
     assert client.post(base+'business-settings/update',data={**fields(business),'business_name':'Renamed'}).status_code==303
     with app.app_context():
         data=json.loads(p.platform_query_one("select payload from shared_records where tenant=? and kind='business_settings'",(tenant[0],))['payload'])
