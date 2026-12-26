@@ -51,9 +51,15 @@ final class CourseNotifications: NSObject, ObservableObject {
         if let view = webView { Task { await sync(view, enable: pendingEnable) } }
     }
 
-    func registrationFailed() {
+    func registrationFailed(_ error: Error) {
         pendingEnable = false
-        if let view = webView { message("Notification registration failed. Check your connection and try again.", in: view) }
+        if let view = webView {
+            let failure = error as NSError
+            let detail = failure.code == 3000
+                ? "This app build is missing Apple push permission. Please update to the latest TestFlight build."
+                : "Apple notification registration failed (\(failure.domain) \(failure.code)). Please try again."
+            message(detail, in: view)
+        }
     }
 
     func didFinish(_ view: WKWebView) {
@@ -122,7 +128,7 @@ final class CourseNotificationDelegate: NSObject, UIApplicationDelegate, UNUserN
         Task { @MainActor in CourseNotifications.shared.registered(token) }
     }
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        Task { @MainActor in CourseNotifications.shared.registrationFailed() }
+        Task { @MainActor in CourseNotifications.shared.registrationFailed(error) }
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {

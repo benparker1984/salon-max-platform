@@ -45,6 +45,23 @@ jobs:
             -archivePath "$RUNNER_TEMP/SalonMax.xcarchive" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO archive
+      - name: Preserve app entitlements in unsigned archive
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, subprocess
+          from pathlib import Path
+          app = Path(os.environ['RUNNER_TEMP'], 'SalonMax.xcarchive', 'Products', 'Applications', 'SalonMax.app')
+          entitlements = plistlib.loads(Path('ios/SalonMax.entitlements').read_bytes())
+          entitlements['aps-environment'] = 'production'
+          entitlements['application-identifier'] = '5VD2FMV94M.uk.co.salonmax.portal'
+          entitlements['com.apple.developer.team-identifier'] = '5VD2FMV94M'
+          path = Path(os.environ['RUNNER_TEMP'], 'SalonMaxRelease.entitlements')
+          path.write_bytes(plistlib.dumps(entitlements))
+          subprocess.run(['codesign', '--force', '--sign', '-', '--entitlements', str(path), str(app)], check=True)
+          actual = plistlib.loads(subprocess.check_output(['codesign', '-d', '--entitlements', ':-', str(app)], stderr=subprocess.DEVNULL))
+          assert actual['aps-environment'] == 'production'
+          print('Preserved production push entitlement for distribution export')
+          PY
       - name: Verify release archive contents
         run: |
           python3 - <<'PY'
@@ -84,7 +101,7 @@ jobs:
           from pathlib import Path
           options = {
               'method': 'app-store-connect',
-              'destination': 'upload',
+              'destination': 'export',
               'teamID': '5VD2FMV94M',
               'signingStyle': 'automatic',
               'manageAppVersionAndBuildNumber': False,
@@ -100,6 +117,34 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/salonmax-signing/AuthKey.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Verify signed push entitlement and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_SIGNING_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, plistlib, subprocess, zipfile
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          ipa, = (root / 'SalonMaxExport').glob('*.ipa')
+          target = root / 'verified-ipa'
+          with zipfile.ZipFile(ipa) as package:
+              package.extractall(target)
+          app, = (target / 'Payload').glob('*.app')
+          ent = plistlib.loads(subprocess.check_output(['codesign', '-d', '--entitlements', ':-', str(app)], stderr=subprocess.DEVNULL))
+          assert ent.get('aps-environment') == 'production', 'Signed IPA is missing production push entitlement'
+          assert ent.get('application-identifier') == '5VD2FMV94M.uk.co.salonmax.portal'
+          profile = plistlib.loads(subprocess.check_output(['security', 'cms', '-D', '-i', str(app / 'embedded.mobileprovision')]))
+          assert profile['Entitlements'].get('aps-environment') == 'production'
+          info = plistlib.loads((app / 'Info.plist').read_bytes())
+          assert info['CFBundleVersion'] == os.environ['GITHUB_RUN_NUMBER']
+          print('Verified signed app AND provisioning profile support production push; build ' + info['CFBundleVersion'])
+          (root / 'salonmax-signing' / ('AuthKey_' + os.environ['ASC_KEY_ID'] + '.p8')).write_bytes((root / 'salonmax-signing' / 'AuthKey.p8').read_bytes())
+          PY
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/salonmax-signing" xcrun altool --upload-app \
+            -f "$RUNNER_TEMP/SalonMaxExport/SalonMax.ipa" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
       - name: Remove temporary signing credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/salonmax-signing/AuthKey.p8"
+        run: rm -f "$RUNNER_TEMP/salonmax-signing/"*.p8
